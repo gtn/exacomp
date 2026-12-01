@@ -482,12 +482,20 @@ class setapp extends base {
         foreach ($subjects as $subject) {
             foreach ($subject->topics as $topic) {
                 foreach ($topic->descriptors as $descriptor) {
-                    if (!$descriptor->visible) {
+                    // Personal descriptors do not support teacher assessment.
+                    if (!$descriptor->visible || $descriptor->studentid !== null) {
                         continue;
                     }
 
                     $allowedDescriptors[$descriptor->id] = $descriptor;
                 }
+            }
+        }
+
+        // Validate descriptor assessments before saving any grading data.
+        foreach ($descriptor_gradings as $descriptor_grading) {
+            if (!isset($allowedDescriptors[$descriptor_grading['id']])) {
+                throw new Exception('descriptor not allowed');
             }
         }
 
@@ -512,9 +520,11 @@ class setapp extends base {
         }
 
         foreach ($descriptor_gradings as $descriptor_grading) {
-            if (!$allowedDescriptors[$descriptor_grading['id']]) {
+            /* done seperatly above, to validate before saving any grading data
+             * if (!$allowedDescriptors[$descriptor_grading['id']]) {
                 throw new Exception('descriptor not allowed');
             }
+            */
 
             block_exacomp_set_comp_eval($courseid, BLOCK_EXACOMP_ROLE_TEACHER, $userid, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor_grading['id'], [
                 'value' => $descriptor_grading['teacherevaluation'],

@@ -2197,6 +2197,15 @@ function block_exacomp_set_user_competence($userid, $compid, $comptype, $coursei
         $revieweruser = get_admin();
     }
 
+    // Enforce assessment restrictions for personal descriptors.
+    \block_exacomp\permissions::require_descriptor_assessment_permission(
+        $courseid,
+        $userid,
+        $comptype,
+        $compid,
+        $role
+    );
+
     block_exacomp_set_comp_eval($courseid, $role, $userid, $comptype, $compid, [
         'value' => $value,
         'evalniveauid' => $evalniveauid,
@@ -8382,6 +8391,10 @@ function block_exacomp_get_visible_css($visible, $role) {
  * @return string
  */
 function block_exacomp_get_descriptor_numbering($descriptor, $reloadTopic = false) {
+    // Personal descriptors are not part of the regular competency numbering.
+    if (isset($descriptor->studentid)) {
+        return '';
+    }
     if (!block_exacomp_is_numbering_enabled()) {
         return '';
     }
@@ -10217,6 +10230,16 @@ function block_exacomp_save_additional_grading_for_comp($courseid, $descriptorid
     } else {
         $role = block_exacomp_is_teacher($context) ? BLOCK_EXACOMP_ROLE_TEACHER : BLOCK_EXACOMP_ROLE_STUDENT;
     }
+
+    // Enforce assessment restrictions for personal descriptors.
+    \block_exacomp\permissions::require_descriptor_assessment_permission(
+        $courseid,
+        $studentid,
+        $comptype,
+        $descriptorid,
+        $role
+    );
+
     $value = block_exacomp\global_config::get_additionalinfo_value_mapping($additionalinfo);
     $record = block_exacomp_get_comp_eval($courseid, $role, $studentid, $comptype, $descriptorid);
 
@@ -14090,6 +14113,16 @@ function block_exacomp_set_descriptor_gradingisold($courseid, $compid, $studenti
  */
 function block_exacomp_unset_descriptor_gradingisold($courseid, $compid, $studentid) {
     global $DB;
+
+    // Personal descriptors do not support teacher grading modifications.
+    \block_exacomp\permissions::require_descriptor_assessment_permission(
+        $courseid,
+        $studentid,
+        BLOCK_EXACOMP_TYPE_DESCRIPTOR,
+        $compid,
+        BLOCK_EXACOMP_ROLE_TEACHER
+    );
+
     $data = array();
     $data["gradingisold"] = 0;
     //set the gradingisoldflag of the parent

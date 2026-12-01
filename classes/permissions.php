@@ -69,4 +69,47 @@ class permissions {
 
         return isset($coursestudents[$selectedstudentid]) ? $selectedstudentid : null;
     }
+
+    /**
+     * Checks whether a personal descriptor may be assessed by the current user.
+     *
+     * Regular descriptors remain subject to the existing assessment permissions.
+     * Personal descriptors may only be self-assessed by their owner.
+     *
+     * The caller must enforce the existing course access and assessment permissions.
+     *
+     * @param int $courseid ID of the course.
+     * @param int $studentid ID of the student being assessed.
+     * @param int $comptype Type of competency.
+     * @param int $compid ID of the competency.
+     * @param int $role Assessment role.
+     * @return void
+     * @throws \block_exacomp_permission_exception
+     */
+    public static function require_descriptor_assessment_permission(int $courseid, int $studentid, int $comptype, int $compid, int $role): void {
+        global $DB, $USER;
+
+        // Ownership restrictions only apply to descriptors.
+        if (!in_array($comptype, [BLOCK_EXACOMP_TYPE_DESCRIPTOR, BLOCK_EXACOMP_TYPE_DESCRIPTOR_PARENT, BLOCK_EXACOMP_TYPE_DESCRIPTOR_CHILD], true)) {
+            return;
+        }
+
+        $descriptor = $DB->get_record(BLOCK_EXACOMP_DB_DESCRIPTORS, ['id' => $compid], 'id, studentid', MUST_EXIST);
+
+        // Preserve existing assessment behaviour for regular descriptors.
+        if ($descriptor->studentid === null) {
+            return;
+        }
+
+        // Only the owner may self-assess a personal descriptor.
+        if ($role != BLOCK_EXACOMP_ROLE_STUDENT || (int)$descriptor->studentid !== $studentid || $studentid !== (int)$USER->id || !block_exacomp_is_student($courseid)) {
+            throw new \block_exacomp_permission_exception('Not allowed to assess this personal descriptor');
+        }
+
+        // Verify that the owner is enrolled in the course and that the descriptor belongs to the course.
+        if (!is_enrolled(\context_course::instance($courseid), $USER)
+            || !in_array($courseid, block_exacomp_get_courseids_by_descriptor($compid))) {
+            throw new \block_exacomp_permission_exception('Not allowed to assess this personal descriptor in this course');
+        }
+    }
 }

@@ -41,6 +41,7 @@ require_sesskey();
 
 switch ($action) {
     case ('dismiss_gradingisold_warning'):
+        block_exacomp_require_teacher($courseid);
         $descrid = required_param('descrid', PARAM_INT);
         $studentid = required_param('studentid', PARAM_INT);
 

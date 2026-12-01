@@ -26,7 +26,7 @@
         <FIELD NAME="creatorid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="id of the user who created this custom descriptor"/>
         <FIELD NAME="author" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="editor" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
-        <FIELD NAME="studentid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="User ID of the student owning the descriptor"/>
+        <FIELD NAME="studentid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="User ID of the student owning the descriptor"/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>

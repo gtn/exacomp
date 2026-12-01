@@ -1582,6 +1582,15 @@ class externallib extends base {
 
         static::require_can_access_course($courseid);
 
+        // Enforce assessment restrictions for personal descriptors.
+        \block_exacomp\permissions::require_descriptor_assessment_permission(
+            $courseid,
+            $USER->id,
+            BLOCK_EXACOMP_TYPE_DESCRIPTOR,
+            $descriptorid,
+            BLOCK_EXACOMP_ROLE_STUDENT
+        );
+
         $transaction = $DB->start_delegated_transaction(); // If an exception is thrown in the below code, all DB queries in this code will be rollback.
 
         $DB->delete_records('block_exacompcompuser', array(
@@ -2765,6 +2774,26 @@ class externallib extends base {
         ));
 
         $exampleid = $update->exacomp_record_id;
+        // get all available descriptors and unset them who are not received via web service
+        $descriptors_exam_mm = $DB->get_records(BLOCK_EXACOMP_DB_DESCEXAMP, array(
+            'exampid' => $exampleid,
+        ));
+
+        $descriptors = explode(',', $comps);
+
+        $unset_descriptors = array();
+        foreach ($descriptors_exam_mm as $descr_examp) {
+            if (!in_array($descr_examp->descrid, $descriptors)) {
+                $unset_descriptors[] = $descr_examp->descrid;
+            }
+        }
+
+        // Validate descriptor assessments before modifying the submission.
+        foreach (array_unique(array_merge($descriptors, $unset_descriptors)) as $descriptorid) {
+            if ($descriptorid != 0) {
+                \block_exacomp\permissions::require_descriptor_assessment_permission($courseid, $userid, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptorid, BLOCK_EXACOMP_ROLE_TEACHER);
+            }
+        }
 
         $update->itemid = $itemid;
         $update->datemodified = time();
@@ -2801,20 +2830,6 @@ class externallib extends base {
             'userid' => $USER->id,
         ));
         $DB->insert_record('block_exaportitemcomm', $insert);
-
-        // get all available descriptors and unset them who are not received via web service
-        $descriptors_exam_mm = $DB->get_records(BLOCK_EXACOMP_DB_DESCEXAMP, array(
-            'exampid' => $exampleid,
-        ));
-
-        $descriptors = explode(',', $comps);
-
-        $unset_descriptors = array();
-        foreach ($descriptors_exam_mm as $descr_examp) {
-            if (!in_array($descr_examp->descrid, $descriptors)) {
-                $unset_descriptors[] = $descr_examp->descrid;
-            }
-        }
 
         // set positive graded competencies
         foreach ($descriptors as $descriptor) {
@@ -7130,6 +7145,15 @@ class externallib extends base {
 
         static::require_can_access_course($courseid);
 
+        // Enforce ownership restrictions before creating or modifying a portfolio submission.
+        \block_exacomp\permissions::require_descriptor_assessment_permission(
+            $courseid,
+            $USER->id,
+            $comptype,
+            $compid,
+            BLOCK_EXACOMP_ROLE_STUDENT
+        );
+
         //insert: if itemid == 0 OR status != 0
         $insert = true;
         if ($itemid > 0) {
@@ -8589,6 +8613,17 @@ class externallib extends base {
 
         $item = $DB->get_record('block_exaportitem', ['id' => $itemid], '*', MUST_EXIST);
         static::require_can_access_user($item->userid);
+
+        // Validate all descriptor assessments before modifying the submission.
+        foreach ($descriptorgradings as $descriptorgrading) {
+            \block_exacomp\permissions::require_descriptor_assessment_permission(
+                $item->courseid,
+                $item->userid,
+                BLOCK_EXACOMP_TYPE_DESCRIPTOR,
+                $descriptorgrading['descriptorid'],
+                BLOCK_EXACOMP_ROLE_TEACHER
+            );
+        }
 
         // insert into block_exacompitem_mm
         $update = $DB->get_record(BLOCK_EXACOMP_DB_ITEM_MM, array(
