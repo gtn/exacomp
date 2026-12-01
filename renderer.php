@@ -973,7 +973,8 @@ class block_exacomp_renderer extends plugin_renderer_base {
         return $table_html . html_writer::end_tag('form');
     }
 
-    public function competence_overview($subjects, $courseid, $students, $showevaluation, $role, $scheme = 1, $singletopic = false, $crosssubjid = 0, $isEditingTeacher = true, $forExampleRelated = false) {
+    public function competence_overview($subjects, $courseid, $students, $showevaluation, $role, $scheme = 1, $singletopic = false, $crosssubjid = 0, $isEditingTeacher = true,
+        $forExampleRelated = false, ?int $descriptorownershipscope = null) {
         global $DB, $USER, $PAGE, $COURSE;
 
         $hideAllActionButtons = false;
@@ -2092,6 +2093,7 @@ class block_exacomp_renderer extends plugin_renderer_base {
                 'course_mods' => get_fast_modinfo($courseid)->get_cms(),
                 'selected_topicid' => null,
                 'showalldescriptors' => block_exacomp_get_settings_by_course($courseid)->show_all_descriptors,
+                'descriptorownershipscope' => $descriptorownershipscope,
             );
             // 			echo "<br>";
             // 			echo "<br>";
@@ -2508,8 +2510,23 @@ class block_exacomp_renderer extends plugin_renderer_base {
         foreach ($descriptors as $descriptor) {
             $descriptor_parent_visible = $parent_visible;
 
-            // if plugin setting 'show_teacherdescriptors_global' is disabled - hide descriptors from other creators
-            if (!get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
+            $ispersonal = $descriptor->studentid !== null;
+
+            // Ensure the descriptor belongs to the authorized ownership scope.
+            if (!block_exacomp_descriptor_matches_owner(
+                $descriptor->studentid,
+                $data->descriptorownershipscope ?? null
+            )) {
+                continue;
+            }
+
+            // Personal descriptors must not appear in the regular grid editing mode.
+            if ($ispersonal && $editmode) {
+                continue;
+            }
+
+            // Apply the teacher-created descriptor filter only to regular descriptors.
+            if (!$ispersonal && !get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
                 continue;
             }
 
@@ -2635,7 +2652,7 @@ class block_exacomp_renderer extends plugin_renderer_base {
                 //if hidden in course, cannot be shown to one student
 
                 if (!$this->is_print_mode() && !$forReport) {
-                    if ($isEditingTeacher && ($data->role == BLOCK_EXACOMP_ROLE_TEACHER) && ($editmode || (!$editmode && $one_student && block_exacomp_is_descriptor_visible($data->courseid, $descriptor, 0)))) {
+                    if (!$ispersonal && $isEditingTeacher && ($data->role == BLOCK_EXACOMP_ROLE_TEACHER) && ($editmode || (!$editmode && $one_student && block_exacomp_is_descriptor_visible($data->courseid, $descriptor, 0)))) {
                         if ($descriptor_used) {
                             $titleCell->text .= html_writer::span($this->local_pix_icon("visibility_lock.png", block_exacomp_get_string('competence_locked'), array('height' => '18')), 'imglocked',
                                 array('title' => block_exacomp_get_string('competence_locked')));
@@ -2798,8 +2815,9 @@ class block_exacomp_renderer extends plugin_renderer_base {
                             $disableCell = ($data->role == BLOCK_EXACOMP_ROLE_STUDENT) ? true : (($visible_student) ? false : true);
                         }
 
-                        if (($this->useEvalNiveau && block_exacomp_get_assessment_comp_diffLevel($data->courseid) == 1 && $level == 1)
-                            || ($this->useEvalNiveau && block_exacomp_get_assessment_childcomp_diffLevel($data->courseid) == 1) && $level == 2) {
+                        // Personal descriptors do not support teacher-assessed difficulty levels.
+                        if (!$ispersonal && (($this->useEvalNiveau && block_exacomp_get_assessment_comp_diffLevel($data->courseid) == 1 && $level == 1)
+                                || ($this->useEvalNiveau && block_exacomp_get_assessment_childcomp_diffLevel($data->courseid) == 1 && $level == 2))) {
                             $niveau_cell->text = $this->generate_niveau_select(
                                 'niveau_descriptor',
                                 $descriptor->id,
@@ -2840,8 +2858,9 @@ class block_exacomp_renderer extends plugin_renderer_base {
                         }
 
                         // student show evaluation
-                        if ((block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR, $data->courseid) && $level == 1)
-                            || (block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR_CHILD, $data->courseid) && $level == 2)) {
+                        // Teacher assessment is currently not supported for personal descriptors.
+                        if (!$ispersonal && ((block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR, $data->courseid) && $level == 1)
+                                || (block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR_CHILD, $data->courseid) && $level == 2))) {
                             switch ($data->scheme) {
                                 case BLOCK_EXACOMP_ASSESSMENT_TYPE_NONE: // None.
                                     $teacher_evaluation_cell->text = '';
@@ -2988,7 +3007,13 @@ class block_exacomp_renderer extends plugin_renderer_base {
                         $cell1 = new html_table_cell();
                         $cell2 = new html_table_cell();
                         $disabledCell = new html_table_cell();
-                        if (!$forReport) {
+
+                        // Personal descriptors do not support teacher profoundness assessment.
+                        if ($ispersonal && $data->role == BLOCK_EXACOMP_ROLE_TEACHER) {
+                            $cell1->text = '';
+                            $cell2->text = '';
+                            $disabledCell->text = '';
+                        } else if (!$forReport) {
                             $cell1->text = $this->generate_checkbox_profoundness($checkboxname, $descriptor->id, 'competencies', $student, $evaluation, 1);
                             $cell2->text = $this->generate_checkbox_profoundness($checkboxname, $descriptor->id, 'competencies', $student, $evaluation, 2);
                             $disabledCell->text = html_writer::checkbox("disabled", "", false, null, array("disabled" => "disabled"));

@@ -122,6 +122,14 @@ if ($course_settings->nostudents) {
     $allCourseStudents = array();
 }
 
+// Resolve the ownership scope once, reusing the existing course student list.
+$descriptorownershipscope = \block_exacomp\permissions::get_descriptor_ownership_scope(
+    $courseid,
+    $studentid,
+    !$editmode && !$course_settings->nostudents,
+    $isTeacher ? $allCourseStudents : null
+);
+
 //var_dump($editmode);
 //die;
 $competence_tree = block_exacomp_get_competence_tree($courseid,
@@ -138,7 +146,8 @@ $competence_tree = block_exacomp_get_competence_tree($courseid,
     ($isTeacher) ? false : true,
     false,
     null,
-    $editmode);
+    $editmode,
+    $descriptorownershipscope);
 
 // skip all niveaus that are empty for the selected topic if not in editmode
 if ($topicid && $topicid != -1) {
@@ -236,7 +245,8 @@ if (optional_param('print', false, PARAM_BOOL)) {
             $scheme,
             $selectedNiveau->id != BLOCK_EXACOMP_SHOW_ALL_NIVEAUS,
             0,
-            $isEditingTeacher);
+            $isEditingTeacher,
+            descriptorownershipscope: $descriptorownershipscope);
 
         $html_tables[] = $competence_overview;
     }
@@ -283,7 +293,8 @@ $competence_overview = $output->competence_overview($competence_tree,
     $scheme,
     ($selectedNiveau->id != BLOCK_EXACOMP_SHOW_ALL_NIVEAUS),
     0,
-    $isEditingTeacher);
+    $isEditingTeacher,
+    descriptorownershipscope: $descriptorownershipscope);
 
 echo '<div class="gridlayout-left">';
 echo $output->subjects_menu($courseSubjects, $selectedSubject, $selectedTopic, $students, $editmode);

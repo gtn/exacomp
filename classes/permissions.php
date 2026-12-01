@@ -49,9 +49,10 @@ class permissions {
      * @param int $courseid ID of the course.
      * @param int|null $selectedstudentid ID of the selected student.
      * @param bool $allowteacherview Whether teacher access is allowed in this view.
+     * @param array|null $coursestudents Previously retrieved course students, or null to retrieve them here.
      * @return int|null Authorized student ID or null for regular descriptors only.
      */
-    public static function get_descriptor_ownership_scope(int $courseid, ?int $selectedstudentid = null, bool $allowteacherview = false): ?int {
+    public static function get_descriptor_ownership_scope(int $courseid, ?int $selectedstudentid = null, bool $allowteacherview = false, ?array $coursestudents = null): ?int {
         global $USER;
 
         $context = \context_course::instance($courseid);
@@ -64,8 +65,8 @@ class permissions {
             $selectedstudentid = (int)$USER->id;
         }
 
-        $students = self::get_course_students($courseid);
+        $coursestudents = $coursestudents ?? self::get_course_students($courseid);
 
-        return isset($students[$selectedstudentid]) ? $selectedstudentid : null;
+        return isset($coursestudents[$selectedstudentid]) ? $selectedstudentid : null;
     }
 }
