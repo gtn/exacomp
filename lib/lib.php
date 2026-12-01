@@ -2408,12 +2408,26 @@ function block_exacomp_get_settings_by_course($courseid = 0) {
 }
 
 /**
+ * Retrieves parent descriptors and optionally their associated child descriptors, examples and categories.
  *
- * returns all descriptors
+ * Regular descriptors are included independently of the ownership scope.
+ * Personal descriptors are only included if they belong to the authorized student.
  *
- * @param $courseid if course id =0 all possible descriptors are returned
+ * This function does not perform ownership authorization checks.
+ *
+ * @param int $courseid ID of the course, or 0 for all courses.
+ * @param bool $showalldescriptors Whether to retrieve all descriptors or apply activity association filtering according to the course settings.
+ * @param int $subjectid Restrict retrieval to the given subject, or 0 for all subjects.
+ * @param bool $showallexamples Whether to include all examples.
+ * @param array $filteredtaxonomies Taxonomy IDs used to filter examples.
+ * @param bool $showonlyvisible Whether to apply visibility filtering.
+ * @param bool $include_childs Whether to retrieve child descriptors, examples and categories.
+ * @param int|null $descriptorownershipscope Authorized student ID, or null for regular descriptors only.
+ * @return \block_exacomp\descriptor[] Sorted array of descriptors.
+ * /
  */
-function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = false, $subjectid = 0, $showallexamples = true, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES), $showonlyvisible = false, $include_childs = true) {
+function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = false, $subjectid = 0, $showallexamples = true, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES),
+    $showonlyvisible = false, $include_childs = true, ?int $descriptorownershipscope = null) {
     if (!$courseid) {
         $showalldescriptors = true;
         $showonlyvisible = false;
@@ -2426,7 +2440,7 @@ function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = fals
 		SELECT DISTINCT desctopmm.id as u_id, d.id as id, d.title, d.source, d.niveauid, t.id AS topicid,
 		                d.profoundness, d.parentid, n.sorting AS niveau_sorting, n.numb AS niveau_numb,
 		                n.title AS niveau_title, dvis.visible as visible, d.author, d.editor,
-		                d.sorting, d.creatorid as descriptor_creatorid
+		                d.sorting, d.creatorid as descriptor_creatorid, d.studentid
 		FROM {' . BLOCK_EXACOMP_DB_TOPICS . '} t
 		' . (($courseid > 0) ? ' JOIN {' . BLOCK_EXACOMP_DB_COURSETOPICS . '} topmm ON topmm.topicid=t.id AND topmm.courseid=? ' . (($subjectid > 0) ? ' AND t.subjid = ' . $subjectid . ' ' : '') : '') . '
 		JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id
@@ -2442,13 +2456,25 @@ function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = fals
 		';
     //ORDER BY t.sorting, n.numb, n.sorting, d.sorting
 
-    $descriptors = block_exacomp\descriptor::get_objects_sql($sql, array($courseid, $courseid, $courseid, $courseid));
+    // Match the parameters to the conditional course and visibility joins.
+    $params = [];
+    if ($courseid > 0) {
+        $params[] = $courseid;
+    }
+    $params[] = $courseid;
+    // Restrict descriptors to the authorized ownership scope.
+    [$ownershipsql, $ownershipparams] = block_exacomp_descriptor_ownership_sql($descriptorownershipscope);
+    $sql .= ' WHERE ' . $ownershipsql;
+    $params = array_merge($params, $ownershipparams);
+
+    $descriptors = block_exacomp\descriptor::get_objects_sql($sql, $params);
+    //$descriptors = block_exacomp\descriptor::get_objects_sql($sql, array($courseid, $courseid, $courseid, $courseid));
 
     //here a lot of time is lost rw
     foreach ($descriptors as $descriptor) {
         if ($include_childs) {
             $descriptor = block_exacomp_get_examples_for_descriptor($descriptor, $filteredtaxonomies, $showallexamples, $courseid, true, $showonlyvisible);
-            $descriptor->children = block_exacomp_get_child_descriptors($descriptor, $courseid, $showalldescriptors, $filteredtaxonomies, $showallexamples, true, $showonlyvisible);
+            $descriptor->children = block_exacomp_get_child_descriptors($descriptor, $courseid, $showalldescriptors, $filteredtaxonomies, $showallexamples, true, $showonlyvisible, $descriptorownershipscope);
             $descriptor->categories = block_exacomp_get_categories_for_descriptor($descriptor);
         }
         /*
@@ -2501,18 +2527,25 @@ function block_exacomp_get_categories_for_descriptor($descriptor) {
 }
 
 /**
- * return child descriptors for parentdescriptor
+ * Retrieves child descriptors and their associated examples and categories.
  *
- * @param unknown $parent - parentdescriptor
- * @param unknown $courseid
- * @param string $showalldescriptors - or only activated in course
- * @param array $filteredtaxonomies - return only those with chosen taxonomies
- * @param string $showallexamples - or exclude external
- * @param string $mindvisibility - return visible value
- * @param string $showonlyvisible - return only visible
- * @return unknown
+ * Regular descriptors are included independently of the ownership scope.
+ * Personal descriptors are only included if they belong to the authorized student.
+ *
+ * This function does not perform ownership authorization checks.
+ *
+ * @param \block_exacomp\descriptor|\stdClass $parent Parent descriptor.
+ * @param int $courseid ID of the course, or 0 to disable course-specific visibility filtering.
+ * @param bool|null $unusedShowalldescriptors Unused parameter retained for backward compatibility.
+ * @param array $filteredtaxonomies Taxonomy IDs used to filter examples.
+ * @param bool $showallexamples Whether to include all examples.
+ * @param bool $mindvisibility Whether to consider course-specific descriptor visibility.
+ * @param bool $showonlyvisible Whether to retrieve only visible child descriptors when visibility is considered.
+ * @param int|null $descriptorownershipscope Authorized student ID, or null for regular descriptors only.
+ * @return \block_exacomp\descriptor[] Sorted array of child descriptors.
  */
-function block_exacomp_get_child_descriptors($parent, $courseid, $unusedShowalldescriptors = false, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES), $showallexamples = true, $mindvisibility = true, $showonlyvisible = false) {
+function block_exacomp_get_child_descriptors($parent, $courseid, $unusedShowalldescriptors = false, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES),
+    $showallexamples = true, $mindvisibility = true, $showonlyvisible = false, ?int $descriptorownershipscope = null) {
     global $DB, $USER;
 
     // old:
@@ -2533,7 +2566,7 @@ function block_exacomp_get_child_descriptors($parent, $courseid, $unusedShowalld
     }
 
     $sql = 'SELECT d.id, d.title, d.niveauid, d.source, ' . $parent->topicid . ' as topicid, d.profoundness, d.parentid, ' .
-        ($mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid
+        ($mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid, d.studentid
 			FROM {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d '
         . ($mindvisibility ? 'JOIN {' . BLOCK_EXACOMP_DB_DESCVISIBILITY . '} dvis ON dvis.descrid=d.id AND dvis.courseid=? AND dvis.studentid=0 '
             . ($showonlyvisible ? 'AND dvis.visible=1 ' : '') : '');
@@ -2546,11 +2579,18 @@ function block_exacomp_get_child_descriptors($parent, $courseid, $unusedShowalld
     }
 
     $params[] = $parent->id;
+
+    // Restrict child descriptors to the authorized ownership scope.
+    [$ownershipsql, $ownershipparams] = block_exacomp_descriptor_ownership_sql($descriptorownershipscope);
+    $sql .= ' AND ' . $ownershipsql;
+    $params = array_merge($params, $ownershipparams);
+
     $descriptors = block_exacomp\descriptor::get_objects_sql($sql, $params);
 
     foreach ($descriptors as $descriptor) {
         $descriptor = block_exacomp_get_examples_for_descriptor($descriptor, $filteredtaxonomies, $showallexamples, $courseid, $mindvisibility, $showonlyvisible);
-        $descriptor->children = block_exacomp_get_child_descriptors($descriptor, $courseid, null /* unused */, $filteredtaxonomies, $showallexamples, $mindvisibility, $showonlyvisible);
+        $descriptor->children = block_exacomp_get_child_descriptors($descriptor, $courseid, null /* unused */, $filteredtaxonomies,
+            $showallexamples, $mindvisibility, $showonlyvisible, $descriptorownershipscope);
         $descriptor->categories = block_exacomp_get_categories_for_descriptor($descriptor);
     }
 
@@ -2558,7 +2598,7 @@ function block_exacomp_get_child_descriptors($parent, $courseid, $unusedShowalld
     if (!get_config('exacomp', 'show_teacherdescriptors_global')) {
         $newDescriptors = [];
         foreach ($descriptors as $descriptor) {
-            if (isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
+            if ($descriptor->studentid === null && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
                 continue;
             }
             $newDescriptors[] = $descriptor;
@@ -2737,7 +2777,7 @@ function block_exacomp_get_descriptors_by_topic($courseid, $topicid, $showalldes
     }
 
     $sql = '
-		SELECT DISTINCT d.id, desctopmm.id as u_id, d.title, d.niveauid, t.id AS topicid, d.requirement, d.knowledgecheck, d.benefit, d.sorting, d.parentid, n.title as cattitle
+		SELECT DISTINCT d.id, desctopmm.id as u_id, d.title, d.niveauid, t.id AS topicid, d.requirement, d.knowledgecheck, d.benefit, d.sorting, d.parentid, n.title as cattitle, d.studentid
 		FROM {' . BLOCK_EXACOMP_DB_TOPICS . '} t
             JOIN {' . BLOCK_EXACOMP_DB_COURSETOPICS . '} topmm ON topmm.topicid=t.id AND topmm.courseid=? ' . (($topicid > 0) ? ' AND t.id = ' . $topicid . ' ' : '') . '
             JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id
@@ -2807,12 +2847,31 @@ function block_exacomp_get_descriptors_by_example($exampleid) {
 }
 
 /**
- * get descriptors associated with niveau
+ * Retrieves the competency tree containing subjects, topics and descriptors.
  *
- * @param int $courseid
- * @param int $niveauid
- * @param int $topicid filter by topic
- * @return array
+ * The tree is constructed according to the course settings, selection parameters, visibility settings and descriptor ownership scope.
+ *
+ * Personal descriptors are only included if they belong to the authorized student. Regular descriptors remain subject to the existing filters.
+ *
+ * This function does not perform ownership authorization checks.
+ *
+ * @param int $courseid ID of the course, or 0 for all courses.
+ * @param int|int[]|null $subjectid Subject ID, array of subject IDs, or null for all subjects.
+ * @param int|null $topicid ID of the selected topic, or null.
+ * @param bool $showalldescriptors Whether to retrieve all descriptors or apply activity association filtering according to the course settings.
+ * @param int|null $niveauid ID of the selected competency level.
+ * @param bool $showallexamples Whether to include all examples.
+ * @param array $filteredtaxonomies Taxonomy IDs used to filter examples.
+ * @param bool $calledfromoverview Whether called from the competency overview.
+ * @param bool $calledfromactivities Whether called from the activity view.
+ * @param bool $showonlyvisible Whether to apply descriptor and example visibility filtering.
+ * @param bool $without_descriptors Whether to omit descriptors from the tree.
+ * @param bool $showonlyvisibletopics Whether to retrieve only visible topics.
+ * @param bool $include_childs Whether to retrieve child descriptors, examples and categories.
+ * @param int[]|null $filteredDescriptors Optional list of descriptor IDs to include in the tree.
+ * @param bool $editmode Whether to bypass competency level visibility filtering.
+ * @param int|null $descriptorownershipscope Authorized student ID, or null for regular descriptors only.
+ * @return \block_exacomp\subject[] Sorted competency tree keyed by subject ID.
  */
 function block_exacomp_get_descriptors_by_niveau($courseid, $niveauid, $topicid = 0) {
     global $DB;
@@ -2834,9 +2893,9 @@ function block_exacomp_get_descriptors_by_niveau($courseid, $niveauid, $topicid 
  * @param int $topicid
  * @return \block_exacomp\subject[]
  */
-function block_exacomp_get_competence_tree($courseid = 0, $subjectid = null, $topicid = null, $showalldescriptors = false, $niveauid = null, $showallexamples = true, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES),
-    $calledfromoverview = false,
-    $calledfromactivities = false, $showonlyvisible = false, $without_descriptors = false, $showonlyvisibletopics = false, $include_childs = true, $filteredDescriptors = null, $editmode = false) {
+function block_exacomp_get_competence_tree($courseid = 0, $subjectid = null, $topicid = null, $showalldescriptors = false, $niveauid = null, $showallexamples = true,
+    $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES), $calledfromoverview = false, $calledfromactivities = false, $showonlyvisible = false,
+    $without_descriptors = false, $showonlyvisibletopics = false, $include_childs = true, $filteredDescriptors = null, $editmode = false, ?int $descriptorownershipscope = null) {
     global $DB, $USER;
 
     if (!$showalldescriptors) {
@@ -2881,7 +2940,7 @@ function block_exacomp_get_competence_tree($courseid = 0, $subjectid = null, $to
     if ($without_descriptors) {
         $allDescriptors = array();
     } else {
-        $allDescriptors = block_exacomp_get_descriptors($courseid, $showalldescriptors, 0, $showallexamples, $filteredtaxonomies, $showonlyvisible, $include_childs);
+        $allDescriptors = block_exacomp_get_descriptors($courseid, $showalldescriptors, 0, $showallexamples, $filteredtaxonomies, $showonlyvisible, $include_childs, $descriptorownershipscope);
     }
 
     if ($filteredDescriptors && is_array($filteredDescriptors) && count($filteredDescriptors) > 0) {
@@ -2900,8 +2959,10 @@ function block_exacomp_get_competence_tree($courseid = 0, $subjectid = null, $to
             continue;
         }
 
-        // if this descriptor is from other teacher and 'show_teacherdescriptors_global' is not enabled
-        if (!get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
+        // Apply the teacher-created descriptor filter only to regular descriptors.
+        // Personal descriptors are already restricted by their ownership scope.
+        if ($descriptor->studentid === null && !get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid)
+            && $descriptor->descriptor_creatorid != $USER->id) {
             continue;
         }
 
@@ -6941,7 +7002,7 @@ function block_exacomp_get_descriptors_for_cross_subject($courseid, $cross_subje
 	}
 	*/
 
-    $sql = 'SELECT DISTINCT desctopmm.id as u_id, d.id as id, d.source, d.title, d.niveauid, t.id AS topicid, d.profoundness, d.sorting, d.parentid, n.sorting as niveau '
+    $sql = 'SELECT DISTINCT desctopmm.id as u_id, d.id as id, d.source, d.title, d.niveauid, t.id AS topicid, d.profoundness, d.sorting, d.parentid, n.sorting as niveau, d.studentid '
         . 'FROM {' . BLOCK_EXACOMP_DB_TOPICS . '} t '
         . 'JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id '
         . 'JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid = 0 '
@@ -15448,4 +15509,48 @@ function block_exacomp_delete_grids_missing_from_komet_import() {
 
 function block_exacomp_can_teacher_import_grid() {
     return get_config('exacomp', 'teacher_can_import_grid');
+}
+
+
+/**
+ * Checks whether a descriptor matches the selected student ownership scope.
+ *
+ * Regular descriptors without a student owner always match.
+ * Personal descriptors only match if they belong to the selected student.
+ *
+ * This function does not check whether the current user is authorized to access the selected student's competencies.
+ *
+ * @param int|null $descriptorstudentid Student ID of the descriptor owner, or null for regular descriptors.
+ * @param int|null $selectedstudentid ID of the authorized selected student, or null for general views.
+ * @return bool Whether the descriptor matches the ownership scope.
+ */
+function block_exacomp_descriptor_matches_owner(?int $descriptorstudentid, ?int $selectedstudentid = null): bool {
+    if ($descriptorstudentid === null) {
+        return true;
+    }
+    return $selectedstudentid !== null && $selectedstudentid > 0 && $descriptorstudentid === $selectedstudentid;
+}
+
+/**
+ * Generates an SQL condition for descriptor ownership filtering.
+ *
+ * Regular descriptors without a student owner are always included.
+ * Personal descriptors are only included if they belong to the selected student.
+ *
+ * This function does not perform authorization checks.
+ *
+ * @param int|null $selectedstudentid ID of the authorized selected student, or null for general views.
+ * @param string $alias SQL alias of the descriptor table.
+ * @return array SQL condition and positional query parameters.
+ */
+function block_exacomp_descriptor_ownership_sql(?int $selectedstudentid = null, string $alias = 'd'): array {
+    $field = $alias . '.studentid';
+
+    if ($selectedstudentid !== null && $selectedstudentid > 0) {
+        return [
+            "($field IS NULL OR $field = ?)",
+            [$selectedstudentid]
+        ];
+    }
+    return ["$field IS NULL", []];
 }

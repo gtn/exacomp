@@ -32,6 +32,9 @@ class db_layer {
     public $showonlyvisible = false;
     public $mindvisibility = false;
 
+    /** @var int|null Authorized student ID for personal descriptor retrieval. */
+    protected ?int $descriptorownershipscope = null;
+
     /**
      * @return db_layer
      */
@@ -93,9 +96,10 @@ class db_layer {
 
     function get_descriptor_records_for_topic(topic $topic) {
         static $topicDescriptors = array();
-        if (isset($topicDescriptors[$topic->id])) {
+        //is done bellow with cacheKey
+        /*if (isset($topicDescriptors[$topic->id])) {
             return $topicDescriptors[$topic->id];
-        }
+        }*/
 
         if (!$this->courseid) {
             $this->showalldescriptors = true;
@@ -105,10 +109,22 @@ class db_layer {
         if (!$this->showalldescriptors) {
             $this->showalldescriptors = block_exacomp_get_settings_by_course($this->courseid)->show_all_descriptors;
         }
+        // Include retrieval settings and ownership scope in the cache key to prevent reuse of descriptors from a different scope.
+        $cacheKey = implode(':', [
+            $topic->id,
+            $this->courseid,
+            (int)$this->showalldescriptors,
+            (int)$this->showonlyvisible,
+            $this->descriptorownershipscope ?? 0
+        ]);
+
+        if (isset($topicDescriptors[$cacheKey])) {
+            return $topicDescriptors[$cacheKey];
+        }
 
         $sql = "
 			SELECT DISTINCT d.id, d.title, d.source, d.sourceid, d.niveauid, desctopmm.topicid, d.profoundness, d.parentid, d.sorting,
-				n.sorting AS niveau_sorting, n.numb AS niveau_numb, n.title AS niveau_title, dvis.visible as visible, d.author, d.editor, d.creatorid as descriptor_creatorid
+				n.sorting AS niveau_sorting, n.numb AS niveau_numb, n.title AS niveau_title, dvis.visible as visible, d.author, d.editor, d.creatorid as descriptor_creatorid, d.studentid
 			FROM {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} desctopmm
 			JOIN {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d ON desctopmm.descrid=d.id AND d.parentid=0
 			-- left join, because courseid=0 has no descvisibility!
@@ -121,11 +137,18 @@ class db_layer {
 			WHERE desctopmm.topicid = ?
 			" . ($this->showonlyvisible ? " AND (dvis.visible = 1 OR dvis.visible IS NULL)" : "");
 
-        $descriptors = g::$DB->get_records_sql($sql, [$this->courseid, $topic->id]);
+        $params = [$this->courseid, $topic->id];
+        // Include regular descriptors and personal descriptors belonging to the authorized student
+        [$ownershipsql, $ownershipparams] = block_exacomp_descriptor_ownership_sql($this->descriptorownershipscope);
+        $sql .= ' AND ' . $ownershipsql;
+        $params = array_merge($params, $ownershipparams);
+
+        $descriptors = g::$DB->get_records_sql($sql, $params);
 
         block_exacomp_sort_items($descriptors, ['niveau_' => BLOCK_EXACOMP_DB_NIVEAUS, BLOCK_EXACOMP_DB_DESCRIPTORS]);
 
-        $topicDescriptors[$topic->id] = $descriptors;
+        // Cache the descriptors for the current retrieval and ownership scope.
+        $topicDescriptors[$cacheKey] = $descriptors;
 
         return $descriptors;
     }
@@ -152,7 +175,7 @@ class db_layer {
         }
 
         $sql = 'SELECT d.id, d.title, d.niveauid, d.source, d.sourceid, ' . $parent->topicid . ' as topicid, d.profoundness, d.parentid, ' .
-            ($this->mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid
+            ($this->mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid, d.studentid
 			FROM {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d '
             . ($this->mindvisibility ? 'JOIN {' . BLOCK_EXACOMP_DB_DESCVISIBILITY . '} dvis ON dvis.descrid=d.id AND dvis.courseid=? AND dvis.studentid=0 '
                 . ($this->showonlyvisible ? 'AND dvis.visible=1 ' : '') : '');
@@ -170,6 +193,12 @@ class db_layer {
         }
 
         $params[] = $parent->id;
+
+        // Apply the same ownership restrictions to child descriptors to prevent exposure through parent-child relationships.
+        [$ownershipsql, $ownershipparams] = block_exacomp_descriptor_ownership_sql($this->descriptorownershipscope);
+        $sql .= ' AND ' . $ownershipsql;
+        $params = array_merge($params, $ownershipparams);
+
         //$descriptors = $DB->get_records_sql($sql, ($this->showalldescriptors) ? array($parent->id) : array($this->courseid,$parent->id));
         $descriptors = $DB->get_records_sql($sql, $params);
 
@@ -1152,6 +1181,7 @@ class descriptor extends db_record {
     public ?int $creatorid = null;
     public ?string $author = null;
     public ?string $editor = null;
+    public ?int $studentid = null;
 
     // topic will be loaded into the dynamic data array. Interesting observation:
     // $descriptors = descriptor::create_objects($descriptors, array( in line 156 uses topicid.

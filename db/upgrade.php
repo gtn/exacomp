@@ -4433,6 +4433,24 @@ function xmldb_block_exacomp_upgrade($oldversion) {
         upgrade_block_savepoint(true, 2026062600, 'exacomp');
     }
 
+    if ($oldversion < 2026112700) {
+        // Add ownership information for personal student descriptors
+        $table = new xmldb_table("block_exacompdescriptors");
+
+        $field = new xmldb_field('studentid', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'editor');
+
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        //Define foreign key for studentid.
+        $key = new xmldb_key('studentid', XMLDB_KEY_FOREIGN, array('studentid'), 'user', array('id'));
+        $dbman->add_key($table, $key);
+
+        // Exacomp savepoint reached.
+        upgrade_block_savepoint(true, 2026112700, 'exacomp');
+    }
+
 
     /*
      * insert new upgrade scripts before this comment section

@@ -37,4 +37,35 @@ class permissions {
         $context = \context_course::instance($courseid);
         return get_enrolled_users($context, 'block/exacomp:teacher', orderby: 'u.lastname, u.firstname');
     }
+
+    /**
+     * Determines the student ownership scope for personal descriptors.
+     *
+     * Students can access their own personal descriptors.
+     * Teachers can access personal descriptors of a selected course student if the current view allows it.
+     *
+     * The caller must ensure that the current user can access the course.
+     *
+     * @param int $courseid ID of the course.
+     * @param int|null $selectedstudentid ID of the selected student.
+     * @param bool $allowteacherview Whether teacher access is allowed in this view.
+     * @return int|null Authorized student ID or null for regular descriptors only.
+     */
+    public static function get_descriptor_ownership_scope(int $courseid, ?int $selectedstudentid = null, bool $allowteacherview = false): ?int {
+        global $USER;
+
+        $context = \context_course::instance($courseid);
+
+        if (has_capability('block/exacomp:teacher', $context)) {
+            if (!$allowteacherview || $selectedstudentid === null || $selectedstudentid <= 0) {
+                return null;
+            }
+        } else {
+            $selectedstudentid = (int)$USER->id;
+        }
+
+        $students = self::get_course_students($courseid);
+
+        return isset($students[$selectedstudentid]) ? $selectedstudentid : null;
+    }
 }
