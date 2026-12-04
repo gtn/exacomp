@@ -55,6 +55,11 @@ class permissions {
     public static function get_descriptor_ownership_scope(int $courseid, ?int $selectedstudentid = null, bool $allowteacherview = false, ?array $coursestudents = null): ?int {
         global $USER;
 
+        // Only enable ownership scopes if personal descriptors are enabled.
+        if (!BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS) {
+            return null;
+        }
+
         $context = \context_course::instance($courseid);
 
         if (has_capability('block/exacomp:teacher', $context)) {
@@ -74,7 +79,6 @@ class permissions {
      * Checks whether a personal descriptor may be assessed by the current user.
      *
      * Regular descriptors remain subject to the existing assessment permissions.
-     * Personal descriptors may only be self-assessed by their owner.
      *
      * The caller must enforce the existing course access and assessment permissions.
      *
@@ -101,14 +105,33 @@ class permissions {
             return;
         }
 
-        // Only the owner may self-assess a personal descriptor.
-        if ($role != BLOCK_EXACOMP_ROLE_STUDENT || (int)$descriptor->studentid !== $studentid || $studentid !== (int)$USER->id || !block_exacomp_is_student($courseid)) {
+        // Personal descriptors can only be assessed when the feature is enabled.
+        if (!BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS) {
+            throw new \block_exacomp_permission_exception('Personal competencies are disabled');
+        }
+        $context = \context_course::instance($courseid);
+
+        // A personal descriptor may only be assessed for its owner.
+        if ((int)$descriptor->studentid !== $studentid) {
             throw new \block_exacomp_permission_exception('Not allowed to assess this personal descriptor');
         }
 
-        // Verify that the owner is enrolled in the course and that the descriptor belongs to the course.
-        if (!is_enrolled(\context_course::instance($courseid), $USER)
-            || !in_array($courseid, block_exacomp_get_courseids_by_descriptor($compid))) {
+        // Students may self-assess their own descriptors.
+        // Teachers may assess personal descriptors of their course students.
+        if ($role == BLOCK_EXACOMP_ROLE_STUDENT) {
+            $allowed = $studentid === (int)$USER->id && block_exacomp_is_student($context);
+        } else if ($role == BLOCK_EXACOMP_ROLE_TEACHER) {
+            $allowed = block_exacomp_is_teacher($context);
+        } else {
+            $allowed = false;
+        }
+
+        if (!$allowed) {
+            throw new \block_exacomp_permission_exception('Not allowed to assess this personal descriptor');
+        }
+
+        // Verify that the owner is a student in the associated course.
+        if (!is_enrolled($context, $studentid, 'block/exacomp:student') || block_exacomp_is_teacher($context, $studentid) || !in_array($courseid, block_exacomp_get_courseids_by_descriptor($compid))) {
             throw new \block_exacomp_permission_exception('Not allowed to assess this personal descriptor in this course');
         }
     }

@@ -2858,9 +2858,8 @@ class block_exacomp_renderer extends plugin_renderer_base {
                         }
 
                         // student show evaluation
-                        // Teacher assessment is currently not supported for personal descriptors.
-                        if (!$ispersonal && ((block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR, $data->courseid) && $level == 1)
-                                || (block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR_CHILD, $data->courseid) && $level == 2))) {
+                        if ((block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR, $data->courseid) && $level == 1)
+                            || (block_exacomp_additional_grading(BLOCK_EXACOMP_TYPE_DESCRIPTOR_CHILD, $data->courseid) && $level == 2)) {
                             switch ($data->scheme) {
                                 case BLOCK_EXACOMP_ASSESSMENT_TYPE_NONE: // None.
                                     $teacher_evaluation_cell->text = '';

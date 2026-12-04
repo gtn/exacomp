@@ -161,6 +161,8 @@ const BLOCK_EXACOMP_ASSESSMENT_TYPE_YESNO = 4;
 const BLOCK_EXACOMP_SELF_EVAL_MAX_ENTRIES = 5;
 const BLOCK_EXACOMP_SELF_EVAL_MAX_LENGTH_LONG = 80;
 const BLOCK_EXACOMP_SELF_EVAL_MAX_LENGTH_SHORT = 4;
+// Temporary feature flag for personal descriptors.
+const BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS = true;
 
 const BLOCK_EXACOMP_IS_GLOBAL = 'isglobal';
 
@@ -15564,7 +15566,7 @@ function block_exacomp_descriptor_matches_owner(?int $descriptorstudentid, ?int 
     if ($descriptorstudentid === null) {
         return true;
     }
-    return $selectedstudentid !== null && $selectedstudentid > 0 && $descriptorstudentid === $selectedstudentid;
+    return BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS && $selectedstudentid !== null && $selectedstudentid > 0 && $descriptorstudentid === $selectedstudentid;
 }
 
 /**
@@ -15582,7 +15584,7 @@ function block_exacomp_descriptor_matches_owner(?int $descriptorstudentid, ?int 
 function block_exacomp_descriptor_ownership_sql(?int $selectedstudentid = null, string $alias = 'd'): array {
     $field = $alias . '.studentid';
 
-    if ($selectedstudentid !== null && $selectedstudentid > 0) {
+    if (BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS && $selectedstudentid !== null && $selectedstudentid > 0) {
         return [
             "($field IS NULL OR $field = ?)",
             [$selectedstudentid]
