@@ -1211,8 +1211,47 @@ class descriptor extends db_record {
         global $DB, $USER;
 
         $descriptor = static::create($data);
+
+        $context = \context_course::instance($courseid);
+
+        // Determine ownership on the server, never from submitted data.
+        if (block_exacomp_is_teacher($context)) {
+            $descriptor->studentid = null;
+        } else {
+            if (!BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS || !block_exacomp_is_student($context) || !is_enrolled($context, $USER)) {
+                throw new \block_exacomp_permission_exception('Not allowed to create personal descriptors');
+            }
+            $descriptor->studentid = (int)$USER->id;
+        }
+
         $parent_descriptor = isset($descriptor->parentid) ? descriptor::get($descriptor->parentid) : null;
         $topic = isset($descriptor->topicid) ? topic::get($descriptor->topicid) : null;
+
+        // Personal descriptors cannot have child descriptors.
+        if ($parent_descriptor && $parent_descriptor->studentid !== null) {
+            throw new \block_exacomp_permission_exception('Cannot add child descriptors to personal descriptors');
+        }
+
+        // Personal descriptors must belong to an existing, accessible course topic.
+        if ($descriptor->studentid !== null) {
+            if (!empty($descriptor->parentid) || !$topic || !in_array($courseid, block_exacomp_get_courseids_by_topic($topic->id)) || !block_exacomp_is_topic_visible($courseid, $topic, $USER->id)) {
+                throw new \block_exacomp_permission_exception('Not allowed to create a personal descriptor in this topic');
+            }
+            $descriptor->parentid = 0;
+
+            // A difficulty level is optional for personal descriptors.
+            if (!$descriptor->niveauid) {
+                $descriptor->niveauid = null;
+            } else if (!$DB->record_exists(BLOCK_EXACOMP_DB_NIVEAUS, ['id' => $descriptor->niveauid]) || !block_exacomp_is_niveau_visible($courseid, $topic, $USER->id, $descriptor->niveauid)) {
+                throw new \block_exacomp_permission_exception('Invalid difficulty level');
+            }
+
+            $descriptor->title = trim($descriptor->title);
+
+            if ($descriptor->title === '' || \core_text::strlen($descriptor->title) > 1333) {
+                throw new \invalid_parameter_exception('Invalid descriptor title');
+            }
+        }
 
         $topicid = null;
         if ($parent_descriptor) {

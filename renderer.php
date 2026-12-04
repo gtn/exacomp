@@ -2449,8 +2449,12 @@ class block_exacomp_renderer extends plugin_renderer_base {
                     }
                 }
 
-                // display topic header in edit mode, else the add descriptor field won't show up
-                if ($editmode || (!empty($topic->descriptors) && $display_topic_header_row)) {
+                // Allow students to add personal descriptors in their own competency grid.
+                $canaddpersonal = BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS && !$editmode && !$crosssubjid && !$this->is_print_mode() && !$forReport
+                    && !$hideAllActionButtons && $data->role == BLOCK_EXACOMP_ROLE_STUDENT && ($data->descriptorownershipscope ?? null) === (int)$USER->id;
+
+                // Display the topic even if it does not contain any descriptors yet.
+                if ($editmode || $canaddpersonal || (!empty($topic->descriptors) && $display_topic_header_row)) {
                     $rows[] = $topicRow;
                 }
 
@@ -2468,7 +2472,7 @@ class block_exacomp_renderer extends plugin_renderer_base {
                     $this->descriptors($rows, $child_level, $topic->descriptors, $child_data, $students, $profoundness, $editmode, true, true, $crosssubjid, $parent_visible, $isEditingTeacher, $forReport, $hideAllActionButtons);
                 }
 
-                if ($editmode && !$crosssubjid) {
+                if (($editmode || $canaddpersonal) && !$crosssubjid) {
                     // kompetenz hinzufuegen (nicht bei themen)
                     $niveauid = optional_param('niveauid', BLOCK_EXACOMP_SHOW_ALL_NIVEAUS, PARAM_INT);
                     //do not set niveauid for new descriptor if "show all" niveaus is selected
@@ -2483,7 +2487,7 @@ class block_exacomp_renderer extends plugin_renderer_base {
 
                     $cell = new html_table_cell();
                     $cell->attributes['class'] = 'rg2-indent';
-                    if ($niveauid) {
+                    if ($niveauid || $canaddpersonal) {
                         $cell->text = html_writer::empty_tag('input',
                             array('exa-type' => 'new-descriptor', 'class' => 'addCompetence', 'type' => 'text', 'placeholder' => block_exacomp_trans(['de:Neue Kompetenz', 'en:New competence']), 'topicid' => $topic->id,
                                 'niveauid' => $niveauid));
@@ -2672,6 +2676,19 @@ class block_exacomp_renderer extends plugin_renderer_base {
                             array('exa-type' => 'descriptor-sorting', 'exa-direction' => 'up', 'exa-descriptorid' => $descriptor->id, 'exa-topicid' => $descriptor->topicid));
                         $titleCell->text .= html_writer::link('#', $this->pix_icon('t/down', block_exacomp_get_string('move_down')),
                             array('exa-type' => 'descriptor-sorting', 'exa-direction' => 'down', 'exa-descriptorid' => $descriptor->id, 'exa-topicid' => $descriptor->topicid));
+                    }
+                    // Allow students to edit and delete personal descriptors they created.
+                    if (BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS && $ispersonal && !$editmode && !$crosssubjid && !$hideAllActionButtons && $data->role == BLOCK_EXACOMP_ROLE_STUDENT
+                        && (int)$descriptor->studentid === (int)$USER->id && (int)$descriptor->descriptor_creatorid === (int)$USER->id) {
+                        // Edit personal descriptor.
+                        $titleCell->text .= html_writer::link('descriptor.php?courseid=' . $data->courseid . '&id=' . $descriptor->id, $this->pix_icon('i/edit', block_exacomp_get_string('edit')),
+                            array('exa-type' => 'iframe-popup', 'target' => '_blank'));
+
+                        // Delete personal descriptor.
+                        $titleCell->text .= html_writer::link("", $this->pix_icon("t/delete", block_exacomp_get_string("delete")),
+                            array("onclick" => "if (confirm(" . json_encode(block_exacomp_get_string('delete_confirmation_descr', null, $descriptor->title))
+                                . ")) block_exacomp.delete_descriptor(" . $descriptor->id . "); return false;"
+                            ));
                     }
                 }
                 /*if ($editmode) {

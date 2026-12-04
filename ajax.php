@@ -452,10 +452,6 @@ switch ($action) {
         block_exacomp_descriptor_order($descriptorid, $direction, $courseid, $topicid);
         die('ok');
     case 'delete-descriptor':
-        if (!$isTeacher) {
-            throw new moodle_exception('noteacher');
-        }
-
         block_exacomp_delete_custom_descriptor(required_param('id', PARAM_INT));
         break;
     case 'allow-resubmission':
