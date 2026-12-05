@@ -34,7 +34,7 @@ require_once __DIR__ . '/classes/data.php';
 $courseid = required_param('courseid', PARAM_INT);
 //$moduleid = required_param('moduleid', PARAM_INT);
 $action = optional_param("action", "", PARAM_TEXT);
-$descs = optional_param_array('desc', [], PARAM_INT);
+$descriptorids = optional_param_array('desc', [], PARAM_INT);
 $questid = optional_param('questid', '', PARAM_RAW);
 if (!$course = $DB->get_record('course', array('id' => $courseid))) {
     throw new moodle_exception('invalidcourse', 'block_simplehtml', $courseid);
@@ -68,8 +68,11 @@ if ($CFG->branch >= 500) {
 
 if ($action == 'save') {
     require_sesskey();
+    foreach ($descriptorids as $descriptorid) {
+        \block_exacomp\competence_grid::require_can_modify_descriptor($descriptorid);
+    }
     $DB->delete_records("block_exacompdescrquest_mm", array('questid' => $questid));
-    foreach ($descs as $desc) {
+    foreach ($descriptorids as $desc) {
         if (!$DB->record_exists("block_exacompdescrquest_mm", array('questid' => $questid, 'descrid' => $desc, 'courseid' => $courseid))) {
             $DB->insert_record("block_exacompdescrquest_mm", array('questid' => $questid, 'descrid' => $desc, 'courseid' => $courseid));
         }

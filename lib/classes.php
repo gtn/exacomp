@@ -92,9 +92,13 @@ class db_layer {
     }
 
     function get_descriptor_records_for_topic(topic $topic) {
+        // the user can be teacher in one course and student in another, so the student descriptors differ per course
+        $studentDescriptorSql = competence_grid::get_student_descriptor_filter_sql($this->courseid);
+        $cacheid = $topic->id . '/' . $studentDescriptorSql;
+
         static $topicDescriptors = array();
-        if (isset($topicDescriptors[$topic->id])) {
-            return $topicDescriptors[$topic->id];
+        if (isset($topicDescriptors[$cacheid])) {
+            return $topicDescriptors[$cacheid];
         }
 
         if (!$this->courseid) {
@@ -108,24 +112,26 @@ class db_layer {
 
         $sql = "
 			SELECT DISTINCT d.id, d.title, d.source, d.sourceid, d.niveauid, desctopmm.topicid, d.profoundness, d.parentid, d.sorting,
-				n.sorting AS niveau_sorting, n.numb AS niveau_numb, n.title AS niveau_title, dvis.visible as visible, d.author, d.editor, d.creatorid as descriptor_creatorid
+				n.sorting AS niveau_sorting, n.numb AS niveau_numb, n.title AS niveau_title, dvis.visible as visible, d.author, d.editor, d.creatorid as descriptor_creatorid, d.studentid
 			FROM {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} desctopmm
-			JOIN {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d ON desctopmm.descrid=d.id AND d.parentid=0
+			JOIN {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d ON desctopmm.descrid=d.id AND d.parentid=0 AND {$studentDescriptorSql}
 			-- left join, because courseid=0 has no descvisibility!
 			LEFT JOIN {" . BLOCK_EXACOMP_DB_DESCVISIBILITY . "} dvis ON dvis.descrid=d.id AND dvis.studentid=0 AND dvis.courseid=?
 			LEFT JOIN {" . BLOCK_EXACOMP_DB_NIVEAUS . "} n ON d.niveauid = n.id
 			" . ($this->showalldescriptors ? "" : "
-				JOIN {" . BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY . "} ca ON d.id=ca.compid AND ca.comptype=" . BLOCK_EXACOMP_TYPE_DESCRIPTOR . "
+				-- student descriptors have no activities, but should be shown anyway
+				LEFT JOIN {" . BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY . "} ca ON d.id=ca.compid AND ca.comptype=" . BLOCK_EXACOMP_TYPE_DESCRIPTOR . "
 				AND ca.activityid IN (" . block_exacomp_get_allowed_course_modules_for_course_for_select($this->courseid) . ")
 			") . "
 			WHERE desctopmm.topicid = ?
+			" . ($this->showalldescriptors ? "" : " AND (ca.id IS NOT NULL OR d.studentid > 0)") . "
 			" . ($this->showonlyvisible ? " AND (dvis.visible = 1 OR dvis.visible IS NULL)" : "");
 
         $descriptors = g::$DB->get_records_sql($sql, [$this->courseid, $topic->id]);
 
         block_exacomp_sort_items($descriptors, ['niveau_' => BLOCK_EXACOMP_DB_NIVEAUS, BLOCK_EXACOMP_DB_DESCRIPTORS]);
 
-        $topicDescriptors[$topic->id] = $descriptors;
+        $topicDescriptors[$cacheid] = $descriptors;
 
         return $descriptors;
     }
@@ -152,7 +158,7 @@ class db_layer {
         }
 
         $sql = 'SELECT d.id, d.title, d.niveauid, d.source, d.sourceid, ' . $parent->topicid . ' as topicid, d.profoundness, d.parentid, ' .
-            ($this->mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid
+            ($this->mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid, d.studentid
 			FROM {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d '
             . ($this->mindvisibility ? 'JOIN {' . BLOCK_EXACOMP_DB_DESCVISIBILITY . '} dvis ON dvis.descrid=d.id AND dvis.courseid=? AND dvis.studentid=0 '
                 . ($this->showonlyvisible ? 'AND dvis.visible=1 ' : '') : '');
@@ -162,7 +168,7 @@ class db_layer {
          JOIN {'.BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY.'} da ON d.id=da.compid AND da.comptype='.BLOCK_EXACOMP_TYPE_DESCRIPTOR.'
          JOIN {course_modules} a ON da.activityid=a.id '.(($this->courseid>0)?'AND a.course=?':''));
         */
-        $sql .= ' WHERE d.parentid = ?';
+        $sql .= ' WHERE d.parentid = ? AND ' . competence_grid::get_student_descriptor_filter_sql($this->courseid);
 
         $params = array();
         if ($this->mindvisibility) {
@@ -1186,6 +1192,8 @@ class descriptor extends db_record {
 
         $topicid = null;
         if ($parent_descriptor) {
+            competence_grid::require_can_modify_descriptor($parent_descriptor->id);
+
             $descriptor_topic_mm = $DB->get_record(BLOCK_EXACOMP_DB_DESCTOPICS, array('descrid' => $parent_descriptor->id));
             $topicid = $descriptor_topic_mm->topicid;
 

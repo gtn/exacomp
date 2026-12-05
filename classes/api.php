@@ -42,6 +42,8 @@ class api {
     }
 
     static function get_active_comps_for_exaport_item($itemid, $userid = -1, $courseid = -1) {
+        global $USER;
+
         // First: get the entry in block_exacompcompactiv_mm for the itemid
         $entries = g::$DB->get_records_sql("
 			SELECT DISTINCT compactiv.*
@@ -74,8 +76,9 @@ class api {
                     -- distinct, because a descriptor can be in multiple courseids
                     FROM {block_exacompdescriptors} d
                     JOIN {block_exacompdescrtopic_mm} descrtopic ON d.id = descrtopic.descrid
-                    WHERE d.id = ?
-                ", [$entry->compid]);
+                    -- the item can be shared with other users, but they must not see the student descriptors of the owner
+                    WHERE d.id = ? AND d.studentid IN (0, ?)
+                ", [$entry->compid, $USER->id]);
                 $comps["descriptors"] = array_replace($comps["descriptors"], $descriptors);
             }
         }
@@ -165,6 +168,9 @@ class api {
             if (!in_array($descriptorid, $allowed)) {
                 throw new \block_exacomp_permission_exception('Descriptor is not part of the competence tree of the user');
             }
+
+            // student descriptors belong to a single student, they are also not allowed if they are already assigned to the item
+            competence_grid::require_can_modify_descriptor($descriptorid);
         }
     }
 
@@ -194,6 +200,8 @@ class api {
 
         $DB->delete_records(BLOCK_EXACOMP_DB_COMPETENCES, array("reviewerid" => $userid));
         $DB->delete_records(BLOCK_EXACOMP_DB_COMPETENCE_USER_MM, array("reviewerid" => $userid));
+
+        competence_grid::delete_student_descriptors($userid);
 
         return true;
     }

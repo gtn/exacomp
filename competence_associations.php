@@ -65,6 +65,10 @@ if ($editmode && optional_param("action", "", PARAM_TEXT) == "save") {
         // at least one descriptor needed, else example would disappear
 
         foreach ($descriptorids as $descriptorid) {
+            \block_exacomp\competence_grid::require_can_modify_descriptor($descriptorid);
+        }
+
+        foreach ($descriptorids as $descriptorid) {
             //check if record already exists -> if not insert new
             $record = $DB->get_records(BLOCK_EXACOMP_DB_DESCEXAMP, array('descrid' => $descriptorid, 'exampid' => $exampleid));
             if (!$record) {

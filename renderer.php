@@ -7177,6 +7177,12 @@ class block_exacomp_renderer extends plugin_renderer_base {
             $rows[] = $row;
 
             foreach ($topic->descriptors as $descriptor) {
+                // the subject is reused for all displayed students, so it can contain student descriptors of other students
+                $descriptor_studentid = \block_exacomp\competence_grid::get_descriptor_studentid($descriptor);
+                if ($descriptor_studentid && $descriptor_studentid != $student->id) {
+                    continue;
+                }
+
                 $teacherEval = block_exacomp_get_comp_eval($courseid, BLOCK_EXACOMP_ROLE_TEACHER, $student->id, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor->id);
                 $studentEval = block_exacomp_get_comp_eval($courseid, BLOCK_EXACOMP_ROLE_STUDENT, $student->id, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor->id);
 

@@ -22,6 +22,7 @@ require_once $CFG->dirroot . '/mod/assign/locallib.php';
 require_once $CFG->dirroot . '/mod/assign/submission/file/locallib.php';
 require_once $CFG->dirroot . '/lib/filelib.php';
 
+use block_exacomp\competence_grid;
 use block_exacomp\cross_subject;
 use block_exacomp\db;
 use block_exacomp\db_record;
@@ -1581,6 +1582,7 @@ class externallib extends base {
         ));
 
         static::require_can_access_course($courseid);
+        competence_grid::require_can_assess_descriptor($descriptorid, $USER->id);
 
         $transaction = $DB->start_delegated_transaction(); // If an exception is thrown in the below code, all DB queries in this code will be rollback.
 
@@ -2425,6 +2427,10 @@ class externallib extends base {
             throw new \moodle_exception('example needs a different logic');
         }
 
+        if ($comptype == BLOCK_EXACOMP_TYPE_DESCRIPTOR) {
+            competence_grid::require_can_access_descriptor($compid);
+        }
+
         $evals = g::$DB->get_records(BLOCK_EXACOMP_DB_COMPETENCES, ['compid' => $compid, 'comptype' => $comptype, 'userid' => $userid, 'role' => BLOCK_EXACOMP_ROLE_TEACHER], 'timestamp DESC');
 
         foreach ($evals as $key => $eval) {
@@ -2758,6 +2764,9 @@ class externallib extends base {
             $userid = $USER->id;
         }
         static::require_can_access_user($userid);
+        foreach (array_filter(explode(',', $comps)) as $descriptor) {
+            competence_grid::require_can_assess_descriptor($descriptor, $userid);
+        }
 
         // insert into block_exacompitem_mm
         $update = $DB->get_record(BLOCK_EXACOMP_DB_ITEM_MM, array(
@@ -3374,6 +3383,9 @@ class externallib extends base {
         $example = example::get($exampleid);
 
         block_exacomp_require_item_capability(BLOCK_EXACOMP_CAP_MODIFY, $example);
+        foreach (array_filter(explode(',', $comps)) as $descriptor) {
+            competence_grid::require_can_modify_descriptor($descriptor);
+        }
 
         $type = ($filename != '') ? 'file' : 'url';
         if ($type == 'file') {
@@ -7129,6 +7141,9 @@ class externallib extends base {
         $type = 'file';
 
         static::require_can_access_course($courseid);
+        if ($comptype == BLOCK_EXACOMP_TYPE_DESCRIPTOR) {
+            competence_grid::require_can_modify_descriptor($compid);
+        }
 
         //insert: if itemid == 0 OR status != 0
         $insert = true;
@@ -7600,6 +7615,10 @@ class externallib extends base {
             $compid = -1;
         }
 
+        if ($comptype == BLOCK_EXACOMP_TYPE_DESCRIPTOR) {
+            competence_grid::require_can_access_descriptor($compid);
+        }
+
         if ($niveauid <= 0) {
             $niveauid = -1;
         }
@@ -7891,6 +7910,10 @@ class externallib extends base {
         if ($compid <= 0) {
             $comptype = -1;
             $compid = -1;
+        }
+
+        if ($comptype == BLOCK_EXACOMP_TYPE_DESCRIPTOR) {
+            competence_grid::require_can_access_descriptor($compid);
         }
 
         if ($niveauid <= 0) {
@@ -10438,6 +10461,13 @@ class externallib extends base {
 
         $student = block_exacomp_get_user_information_by_course($student, $courseid);
         $descriptors = block_exacomp_get_descriptors_by_topic($courseid, $topicid);
+
+        // teachers don't get the student descriptors of the student above
+        foreach (competence_grid::get_student_descriptors($courseid, $userid) as $descriptor) {
+            if ($descriptor->topicid == $topicid && !isset($descriptors[$descriptor->id])) {
+                $descriptors[$descriptor->id] = $descriptor->get_data();
+            }
+        }
 
         $comparison = new stdClass();
         $comparison->descriptors = array();
@@ -13064,6 +13094,9 @@ class externallib extends base {
      */
     private static function get_descriptor_details_private($courseid, $descriptorid, $userid, $forall, $crosssubjid) {
         global $DB, $USER;
+
+        competence_grid::require_can_access_descriptor($descriptorid);
+
         //copied from old get_descriptor_details so i can use it in get_descriptor_details and get_descriptors_details
         $descriptor = $DB->get_record(BLOCK_EXACOMP_DB_DESCRIPTORS, array('id' => $descriptorid));
         $descriptor_topic_mm = $DB->get_record(BLOCK_EXACOMP_DB_DESCTOPICS, array('descrid' => $descriptor->id));
@@ -13262,6 +13295,8 @@ class externallib extends base {
         } else {
             static::require_can_access_course_user($courseid, $userid);
         }
+
+        competence_grid::require_can_access_descriptor($descriptorid);
 
         //		$coursesettings = block_exacomp_get_settings_by_course($courseid); //never used
 
@@ -13588,6 +13623,8 @@ class externallib extends base {
             static::require_can_access_course_user($courseid, $userid);
         }
 
+        competence_grid::require_can_access_descriptor($descriptorid);
+
         $descriptor = $DB->get_record(BLOCK_EXACOMP_DB_DESCRIPTORS, array('id' => $descriptorid));
         $coursesettings = block_exacomp_get_settings_by_course($courseid);
 
@@ -13679,6 +13716,10 @@ class externallib extends base {
         } else {
             //new material
             $example = new stdClass ();
+        }
+
+        foreach (array_filter(explode(',', (string)$comps)) as $descriptor) {
+            competence_grid::require_can_modify_descriptor($descriptor);
         }
 
         if ($name) {
@@ -14213,7 +14254,7 @@ class externallib extends base {
                 // TODO: What should be checked? RW
                 break;
             case BLOCK_EXACOMP_TYPE_DESCRIPTOR:
-
+                competence_grid::require_can_access_descriptor($compid);
                 break;
             case BLOCK_EXACOMP_TYPE_EXAMPLE:
                 static::require_can_access_example($compid, $courseid);

@@ -3137,6 +3137,19 @@ Ein anderer Begriff für Niveaustufen ist Taxonomien - z.B. kann die Bloomsche T
         'Visible marker',
     ],
 
+    'privacy:metadata:block_exacompdescriptors' => [
+        'Eigene Kompetenzen, die Studierende für sich selbst angelegt haben',
+        'Competences which students created for themselves',
+    ],
+    'privacy:metadata:block_exacompdescriptors:studentid' => [
+        'Studierende Person, der die Kompetenz gehört',
+        'Student who owns the competence',
+    ],
+    'privacy:metadata:block_exacompdescriptors:title' => [
+        'Titel der Kompetenz',
+        'Title of the competence',
+    ],
+
     'privacy:metadata:block_exacompexampvisibility' => [
         'Visibility examples for users',
         'Visibility examples for users',

@@ -52,11 +52,14 @@ echo $OUTPUT->tabtree(block_exacomp_build_navigation_tabs_settings($courseid), $
 if ($badgeid && $badge = $DB->get_record('badge', array('id' => $badgeid))) {
     if ($action == 'save') {
         require_sesskey();
+        // the checkboxes are named descriptors[<id>], so the ids are the keys
+        $descriptorids = array_keys(optional_param_array('descriptors', [], PARAM_INT));
+        foreach ($descriptorids as $descriptorid) {
+            \block_exacomp\competence_grid::require_can_modify_descriptor($descriptorid);
+        }
         $DB->delete_records('block_exacompdescbadge_mm', array("badgeid" => $badgeid));
-        if (!empty($_POST['descriptors'])) {
-            foreach ($_POST['descriptors'] as $value => $tmp) {
-                $DB->insert_record('block_exacompdescbadge_mm', array("badgeid" => $badgeid, "descid" => intval($value)));
-            }
+        foreach ($descriptorids as $descriptorid) {
+            $DB->insert_record('block_exacompdescbadge_mm', array("badgeid" => $badgeid, "descid" => intval($descriptorid)));
         }
     } else {
         $tree = block_exacomp_get_competence_tree($courseid);

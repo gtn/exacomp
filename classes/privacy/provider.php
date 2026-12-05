@@ -102,6 +102,12 @@ class provider implements
             'visible' => 'privacy:metadata:block_exacompdescrvisibility:visible',
         ], 'privacy:metadata:block_exacompdescrvisibility');
 
+        // block_exacompdescriptors: only the student descriptors (studentid > 0) are personal data
+        $collection->add_database_table('block_exacompdescriptors', [
+            'studentid' => 'privacy:metadata:block_exacompdescriptors:studentid',
+            'title' => 'privacy:metadata:block_exacompdescriptors:title',
+        ], 'privacy:metadata:block_exacompdescriptors');
+
         // block_exacompexampvisibility
         $collection->add_database_table('block_exacompexampvisibility', [
             'courseid' => 'privacy:metadata:block_exacompexampvisibility:courseid',
@@ -219,6 +225,17 @@ class provider implements
 
         $contextlist->add_from_sql($sql, $params);
 
+        // courses with student descriptors of the user, a student can have them without any assessment in the course
+        $sql = 'SELECT c.id
+                    FROM {context} c
+                        INNER JOIN {block_exacompcoutopi_mm} ct ON ct.courseid = c.instanceid AND c.contextlevel = ?
+                        INNER JOIN {block_exacompdescrtopic_mm} dt ON dt.topicid = ct.topicid
+                        INNER JOIN {block_exacompdescriptors} d ON d.id = dt.descrid
+                    WHERE d.studentid = ?
+        ';
+
+        $contextlist->add_from_sql($sql, [CONTEXT_COURSE, $userid]);
+
         return $contextlist;
     }
 
@@ -248,6 +265,12 @@ class provider implements
             $sql = "SELECT teacher_reviewerid as userid FROM {block_exacompexameval} WHERE courseid = :courseid "; // for reviewers
             $userlist->add_from_sql('userid', $sql, $params);
             $sql = "SELECT studentid as userid FROM {block_exacompexampvisibility} WHERE courseid = :courseid ";
+            $userlist->add_from_sql('userid', $sql, $params);
+            $sql = "SELECT d.studentid as userid
+                    FROM {block_exacompdescriptors} d
+                        INNER JOIN {block_exacompdescrtopic_mm} dt ON dt.descrid = d.id
+                        INNER JOIN {block_exacompcoutopi_mm} ct ON ct.topicid = dt.topicid
+                    WHERE ct.courseid = :courseid AND d.studentid > 0 "; // student descriptors
             $userlist->add_from_sql('userid', $sql, $params);
         }
     }
@@ -548,6 +571,28 @@ class provider implements
                 $contextdata = (object)array_merge((array)$contextdata, $descrvisibles);
                 $writer = writer::with_context($context);
                 $writer->export_data(['Exacomp/visible competences/descriptors'], $contextdata);
+            }
+        }
+
+        // block_exacompdescriptors
+        // student descriptors: they are not part of the grades above, because nobody except the student gets them in the competence tree
+        foreach ($exacompcoursescontexts as $context) {
+            $courseid = $context->instanceid;
+            $studentDescriptorsData = array();
+            foreach (\block_exacomp\competence_grid::get_student_descriptors($courseid, $user->id) as $descriptor) {
+                $studentEval = block_exacomp_get_comp_eval($courseid, BLOCK_EXACOMP_ROLE_STUDENT, $user->id, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor->id);
+                $studentDescriptorsData[] = array_filter([
+                    'title' => $descriptor->title,
+                    'topic' => \block_exacomp\topic::get($descriptor->topicid)->title,
+                    'assessment_selfgrade' => $studentEval ? $studentEval->get_value_title() : '',
+                ]);
+            }
+
+            if ($studentDescriptorsData) {
+                $contextdata = helper::get_context_data($context, $user);
+                $contextdata = (object)array_merge((array)$contextdata, ['student_descriptors' => $studentDescriptorsData]);
+                $writer = writer::with_context($context);
+                $writer->export_data(['Exacomp/student descriptors'], $contextdata);
             }
         }
 
@@ -952,6 +997,7 @@ class provider implements
             $DB->delete_records('block_exacompwsdata', ['userid' => $userid]);
             $DB->delete_records('block_exacompglobalgradings', ['userid' => $userid]);
             $DB->delete_records('block_exacomp_usermap', ['userid' => $userid]);
+            \block_exacomp\competence_grid::delete_student_descriptors($userid);
         }
     }
 
@@ -1009,6 +1055,9 @@ class provider implements
         $select = " teacher_reviewerid {$inSql} AND courseid = :courseid ";
         $DB->set_field_select('block_exacompexameval', 'teacher_reviewerid', 0, $select, $params);
 
+        foreach ($userlist->get_userids() as $userid) {
+            \block_exacomp\competence_grid::delete_student_descriptors($userid);
+        }
     }
 
     /**

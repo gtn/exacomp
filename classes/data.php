@@ -986,14 +986,15 @@ class data_exporter extends data {
     }
 
     private static function export_descriptors(SimpleXMLElement $xmlParent, $parentid = 0) {
+        // student descriptors (studentid > 0) are never exported
         if (!$parentid && self::$filter_descriptors) {
             $dbItems = g::$DB->get_records_sql("
 				SELECT d.*
 				FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d
-				WHERE parentid=0 AND d.id IN (" . join(',', self::$filter_descriptors) . ")
+				WHERE parentid=0 AND d.studentid=0 AND d.id IN (" . join(',', self::$filter_descriptors) . ")
 			");
         } else {
-            $dbItems = g::$DB->get_records(BLOCK_EXACOMP_DB_DESCRIPTORS, array('parentid' => $parentid));
+            $dbItems = g::$DB->get_records(BLOCK_EXACOMP_DB_DESCRIPTORS, array('parentid' => $parentid, 'studentid' => 0));
         }
 
         if (!$dbItems) {
@@ -1201,7 +1202,7 @@ class data_exporter extends data {
 				SELECT DISTINCT d.id, d.source, d.sourceid
 				FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d
 				JOIN {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} dt ON d.id = dt.descrid
-				WHERE dt.topicid = ?
+				WHERE dt.topicid = ? AND d.studentid = 0
 					$filter
 			", array($dbTopic->id));
 

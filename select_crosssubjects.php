@@ -29,6 +29,7 @@ if ($descrid > 0 && (!$descriptor = $DB->get_record('block_exacompdescriptors', 
 block_exacomp_require_login($courseid);
 $context = context_course::instance($courseid);
 block_exacomp_require_teacher($context);
+\block_exacomp\competence_grid::require_can_modify_descriptor($descrid);
 
 $PAGE->set_url('/blocks/exacomp/select_crosssubjects.php', array('courseid' => $courseid));
 $PAGE->set_heading(block_exacomp_get_string('blocktitle'));

@@ -2182,6 +2182,11 @@ function block_exacomp_set_user_competence($userid, $compid, $comptype, $coursei
         $evalniveauid = null;
     }
 
+    if ($comptype == BLOCK_EXACOMP_TYPE_DESCRIPTOR) {
+        // student descriptors can only be assessed for the student they belong to, by this student or the teachers
+        \block_exacomp\competence_grid::require_can_assess_descriptor($compid, $userid);
+    }
+
     // TODO: block_exacomp_external::require_teacher_permission($courseid, $userid);
     // TODO: scheduler task "autotest" ?
     if ($role == BLOCK_EXACOMP_ROLE_STUDENT && $userid != $USER->id) {
@@ -2426,18 +2431,20 @@ function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = fals
 		SELECT DISTINCT desctopmm.id as u_id, d.id as id, d.title, d.source, d.niveauid, t.id AS topicid,
 		                d.profoundness, d.parentid, n.sorting AS niveau_sorting, n.numb AS niveau_numb,
 		                n.title AS niveau_title, dvis.visible as visible, d.author, d.editor,
-		                d.sorting, d.creatorid as descriptor_creatorid
+		                d.sorting, d.creatorid as descriptor_creatorid, d.studentid
 		FROM {' . BLOCK_EXACOMP_DB_TOPICS . '} t
 		' . (($courseid > 0) ? ' JOIN {' . BLOCK_EXACOMP_DB_COURSETOPICS . '} topmm ON topmm.topicid=t.id AND topmm.courseid=? ' . (($subjectid > 0) ? ' AND t.subjid = ' . $subjectid . ' ' : '') : '') . '
 		JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id
-		JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid=0
+		JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid=0 AND ' . \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid) . '
 		-- left join, because courseid=0 has no descvisibility!
 		LEFT JOIN {' . BLOCK_EXACOMP_DB_DESCVISIBILITY . '} dvis ON dvis.descrid=d.id AND dvis.studentid=0 AND dvis.courseid=?
 		' . ($showonlyvisible ? ' AND dvis.visible = 1 ' : '') . '
 		LEFT JOIN {' . BLOCK_EXACOMP_DB_NIVEAUS . '} n ON d.niveauid = n.id
 		' . ($showalldescriptors ? '' : '
-			JOIN {' . BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY . '} ca ON d.id=ca.compid AND ca.comptype=' . BLOCK_EXACOMP_TYPE_DESCRIPTOR . '
+			-- student descriptors have no activities, but should be shown anyway
+			LEFT JOIN {' . BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY . '} ca ON d.id=ca.compid AND ca.comptype=' . BLOCK_EXACOMP_TYPE_DESCRIPTOR . '
 				AND ca.activityid IN (' . block_exacomp_get_allowed_course_modules_for_course_for_select($courseid) . ')
+			WHERE ca.id IS NOT NULL OR d.studentid > 0
 		') . '
 		';
     //ORDER BY t.sorting, n.numb, n.sorting, d.sorting
@@ -2533,12 +2540,12 @@ function block_exacomp_get_child_descriptors($parent, $courseid, $unusedShowalld
     }
 
     $sql = 'SELECT d.id, d.title, d.niveauid, d.source, ' . $parent->topicid . ' as topicid, d.profoundness, d.parentid, ' .
-        ($mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid
+        ($mindvisibility ? 'dvis.visible as visible, ' : '') . ' d.sorting, d.author, d.editor, d.creatorid as descriptor_creatorid, d.studentid
 			FROM {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d '
         . ($mindvisibility ? 'JOIN {' . BLOCK_EXACOMP_DB_DESCVISIBILITY . '} dvis ON dvis.descrid=d.id AND dvis.courseid=? AND dvis.studentid=0 '
             . ($showonlyvisible ? 'AND dvis.visible=1 ' : '') : '');
 
-    $sql .= ' WHERE d.parentid = ?';
+    $sql .= ' WHERE d.parentid = ? AND ' . \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid);
 
     $params = array();
     if ($mindvisibility) {
@@ -2737,17 +2744,19 @@ function block_exacomp_get_descriptors_by_topic($courseid, $topicid, $showalldes
     }
 
     $sql = '
-		SELECT DISTINCT d.id, desctopmm.id as u_id, d.title, d.niveauid, t.id AS topicid, d.requirement, d.knowledgecheck, d.benefit, d.sorting, d.parentid, n.title as cattitle
+		SELECT DISTINCT d.id, desctopmm.id as u_id, d.title, d.niveauid, t.id AS topicid, d.requirement, d.knowledgecheck, d.benefit, d.sorting, d.parentid, n.title as cattitle, d.studentid
 		FROM {' . BLOCK_EXACOMP_DB_TOPICS . '} t
             JOIN {' . BLOCK_EXACOMP_DB_COURSETOPICS . '} topmm ON topmm.topicid=t.id AND topmm.courseid=? ' . (($topicid > 0) ? ' AND t.id = ' . $topicid . ' ' : '') . '
             JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id
-            JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid=0
+            JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid=0 AND ' . \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid) . '
             LEFT JOIN {' . BLOCK_EXACOMP_DB_NIVEAUS . '} n ON n.id = d.niveauid '
         . ($mind_visibility ? 'JOIN {' . BLOCK_EXACOMP_DB_DESCVISIBILITY . '} dvis ON dvis.descrid=d.id AND dvis.studentid=0 AND dvis.courseid=? '
             . ($showonlyvisible ? 'AND dvis.visible = 1 ' : '') : '')
         . ($showalldescriptors ? '' : '
-                JOIN {' . BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY . '} ca ON d.id=ca.compid AND ca.comptype=' . BLOCK_EXACOMP_TYPE_DESCRIPTOR . '
+                -- student descriptors have no activities, but should be shown anyway
+                LEFT JOIN {' . BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY . '} ca ON d.id=ca.compid AND ca.comptype=' . BLOCK_EXACOMP_TYPE_DESCRIPTOR . '
                     AND ca.activityid IN (' . block_exacomp_get_allowed_course_modules_for_course_for_select($courseid) . ')
+                WHERE ca.id IS NOT NULL OR d.studentid > 0
             ') . '
 		ORDER BY d.sorting';
 
@@ -2778,6 +2787,7 @@ function block_exacomp_get_descriptors_by_subject($subjectid, $niveaus = true) {
                     {" . BLOCK_EXACOMP_DB_TOPICS . "} t
 	            WHERE d.id=dt.descrid
 	                AND d.parentid =0
+	                AND d.studentid = 0
 	                AND dt.topicid IN (
 	                        SELECT id FROM {" . BLOCK_EXACOMP_DB_TOPICS . "} WHERE subjid=?
                     ) ";
@@ -2822,7 +2832,7 @@ function block_exacomp_get_descriptors_by_niveau($courseid, $niveauid, $topicid 
             JOIN {' . BLOCK_EXACOMP_DB_COURSETOPICS . '} ctmm ON ctmm.topicid = t.id AND ctmm.courseid = ? ' . (($topicid > 0) ? ' AND t.id = ' . intval($topicid) . ' ' : '') . '
             JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} dtmm ON dtmm.topicid = t.id
             JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON dtmm.descrid = d.id
-		WHERE d.niveauid = ?
+		WHERE d.niveauid = ? AND ' . \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid) . '
 	', [$courseid, $niveauid]);
 }
 
@@ -4554,6 +4564,8 @@ function block_exacomp_get_icon_for_user($associated_modules, $student) {
 }
 
 function block_exacomp_normalize_course_visibilities($courseid) {
+    global $DB;
+
     $topicids = g::$DB->get_records_menu(BLOCK_EXACOMP_DB_COURSETOPICS, array("courseid" => $courseid), null, 'topicid, topicid AS tmp');
 
     $descriptors = array();
@@ -4566,6 +4578,15 @@ function block_exacomp_normalize_course_visibilities($courseid) {
             $descriptors[$descriptor->id] = $descriptor;
         }
     }
+
+    // teachers don't get the student descriptors of the students above, without them their visibilities would be deleted
+    $descriptors += $DB->get_records_sql("
+        SELECT DISTINCT d.id, d.parentid, dt.topicid
+        FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d
+        JOIN {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} dt ON dt.descrid = d.id
+        JOIN {" . BLOCK_EXACOMP_DB_COURSETOPICS . "} ct ON ct.topicid = dt.topicid AND ct.courseid = ?
+        WHERE d.studentid > 0 AND d.parentid = 0
+    ", [$courseid]);
 
     block_exacomp_update_descriptor_visibilities($courseid, $descriptors);
 
@@ -5150,6 +5171,10 @@ function block_exacomp_save_competences_activities($data, $courseid, $comptype) 
 function block_exacomp_set_compactivity($activityid, $compid, $comptype, $activitytitle = null) {
     global $DB, $COURSE;
 
+    if ($comptype == BLOCK_EXACOMP_TYPE_DESCRIPTOR) {
+        \block_exacomp\competence_grid::require_can_modify_descriptor($compid);
+    }
+
     if ($activitytitle == null) {
         $cmmod = $DB->get_record('course_modules', array("id" => $activityid));
         $modulename = $DB->get_record('modules', array("id" => $cmmod->module));
@@ -5312,10 +5337,14 @@ function block_exacomp_update_example_activity_relations($descriptorsData = arra
 /**
  * @param integer $courseid
  * @param integer $activityid
- * @param array $descriptors
+ * @param array $descriptorids
  */
-function block_exacomp_relate_example_to_activity($courseid, $activityid, $descriptors = array(), $komettranslator = false) {
+function block_exacomp_relate_example_to_activity($courseid, $activityid, $descriptorids = array(), $komettranslator = false) {
     global $DB, $CFG, $USER;
+
+    foreach ($descriptorids as $descriptorid) {
+        \block_exacomp\competence_grid::require_can_modify_descriptor($descriptorid);
+    }
     static $mod_info = null;
     if ($mod_info === null) {
         $mod_info = get_fast_modinfo($courseid);
@@ -5407,7 +5436,7 @@ function block_exacomp_relate_example_to_activity($courseid, $activityid, $descr
     // clean old relations to descriptors
     $DB->delete_records(BLOCK_EXACOMP_DB_DESCEXAMP, array('exampid' => $exampleId));
     // insert new relations to descriptors
-    foreach ($descriptors as $descriptorid) {
+    foreach ($descriptorids as $descriptorid) {
         $newRelation = (object)array(
             'exampid' => $exampleId,
             'descrid' => $descriptorid,
@@ -6944,7 +6973,8 @@ function block_exacomp_get_descriptors_for_cross_subject($courseid, $cross_subje
     $sql = 'SELECT DISTINCT desctopmm.id as u_id, d.id as id, d.source, d.title, d.niveauid, t.id AS topicid, d.profoundness, d.sorting, d.parentid, n.sorting as niveau '
         . 'FROM {' . BLOCK_EXACOMP_DB_TOPICS . '} t '
         . 'JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id '
-        . 'JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid = 0 '
+        // cross subjects are shared with other students, so student descriptors must never be part of them
+        . 'JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid = 0 AND d.studentid = 0 '
         . 'LEFT JOIN {' . BLOCK_EXACOMP_DB_NIVEAUS . '} n ON n.id = d.niveauid '
         . 'WHERE d.id IN(' . join(',', $searchDescriptorIds) . ')';
 
@@ -7009,6 +7039,11 @@ function block_exacomp_get_subjects_for_cross_subject($cross_subject) {
  */
 function block_exacomp_set_cross_subject_descriptor($crosssubjid, $descrid) {
     global $DB, $COURSE;
+
+    // cross subjects are shared with other students, so student descriptors must never be part of them
+    if ($DB->get_field(BLOCK_EXACOMP_DB_DESCRIPTORS, 'studentid', array('id' => $descrid))) {
+        throw new block_exacomp_permission_exception('Student descriptors can not be added to cross subjects');
+    }
     $record = $DB->get_record(BLOCK_EXACOMP_DB_DESCCROSS, array('crosssubjid' => $crosssubjid, 'descrid' => $descrid));
     if (!$record) {
         $DB->insert_record(BLOCK_EXACOMP_DB_DESCCROSS, array('crosssubjid' => $crosssubjid, 'descrid' => $descrid));
@@ -7139,6 +7174,8 @@ function block_exacomp_unset_cross_subject_descriptor($crosssubjid, $descrid) {
  */
 function block_exacomp_set_descriptor_visibility($descrid, $courseid, $visible, $studentid) {
     global $DB;
+
+    \block_exacomp\competence_grid::require_can_modify_descriptor($descrid);
     if ($studentid == BLOCK_EXACOMP_SHOW_ALL_STUDENTS || $studentid == 0) {//if visibility changed for all: delete individual settings
         $studentid = 0;
         $sql = "DELETE FROM {" . BLOCK_EXACOMP_DB_DESCVISIBILITY . "} WHERE descrid = ? AND courseid = ? and studentid <> 0";
@@ -8123,6 +8160,7 @@ function block_exacomp_is_niveau_visible($courseid, $topicid, $studentid, $nivea
  */
 function block_exacomp_is_descriptor_visible($courseid, $descriptor, $studentid, $mindTopicVisibility = true) {
     //global $DB;
+    global $USER;
     static $visibleDescriptors;
 
     if ($visibleDescriptors === null) {
@@ -8136,6 +8174,12 @@ function block_exacomp_is_descriptor_visible($courseid, $descriptor, $studentid,
     // $studentid could be BLOCK_EXACOMP_SHOW_ALL_STUDENTS
     if ($studentid <= 0) {
         $studentid = 0;
+    }
+
+    // student descriptors are only visible for the student they belong to
+    $descriptor_studentid = \block_exacomp\competence_grid::get_descriptor_studentid($descriptor);
+    if ($descriptor_studentid && $descriptor_studentid != ($studentid ?: $USER->id)) {
+        return false;
     }
 
     if ($mindTopicVisibility &&
@@ -8323,6 +8367,7 @@ function block_exacomp_get_descriptor_numbering($descriptor, $reloadTopic = fals
     }
 
     $id = $descriptor->id; // saved for later
+    $originalDescriptor = $descriptor; // the loops below reuse the variable
 
     static $numberingCache = [];
 
@@ -8354,7 +8399,9 @@ function block_exacomp_get_descriptor_numbering($descriptor, $reloadTopic = fals
         } else {
             // get niveaus and descriptor counts
             $niveaus = g::$DB->get_records(BLOCK_EXACOMP_DB_NIVEAUS);
-            foreach ($topic->descriptors as $descriptor) {
+            // student descriptors have no numbering, else the numbering of the other descriptors would differ for each student
+            $topicDescriptors = array_filter($topic->descriptors, fn($descriptor) => !\block_exacomp\competence_grid::get_descriptor_studentid($descriptor));
+            foreach ($topicDescriptors as $descriptor) {
                 if (isset($niveaus[$descriptor->niveauid])) {
                     // @$niveaus[$descriptor->niveauid]->descriptor_cnt++;
                     // this would work, as it takes null, which is basically 0 and increases it by 1 the first time. To mitigate the warning: initialize it if it does not exist
@@ -8367,7 +8414,7 @@ function block_exacomp_get_descriptor_numbering($descriptor, $reloadTopic = fals
             }
 
             $descriptorMainNumber = 0;
-            foreach ($topic->descriptors as $descriptor) {
+            foreach ($topicDescriptors as $descriptor) {
                 if (!isset($niveaus[$descriptor->niveauid])) {
                     // descriptor without niveau
                     $descriptorMainNumber++;
@@ -8394,6 +8441,10 @@ function block_exacomp_get_descriptor_numbering($descriptor, $reloadTopic = fals
                 }
             }
         }
+    }
+
+    if (!isset($numberingCache[$id]) && \block_exacomp\competence_grid::get_descriptor_studentid($originalDescriptor)) {
+        return '';
     }
 
     return isset($numberingCache[$id]) ? $numberingCache[$id] : 'not found #v96900';
@@ -8521,6 +8572,8 @@ function block_exacomp_get_cross_subjects_grouped_by_subjects() {
  */
 function block_exacomp_delete_custom_descriptor($descriptorid) {
     global $DB;
+
+    \block_exacomp\competence_grid::require_can_modify_descriptor($descriptorid);
 
     //delete descriptor evaluation
     $DB->delete_records(BLOCK_EXACOMP_DB_COMPETENCES, array('compid' => $descriptorid, 'comptype' => BLOCK_EXACOMP_TYPE_DESCRIPTOR));
@@ -10109,6 +10162,11 @@ function block_exacomp_get_cm_from_cmid($cmid) {
 function block_exacomp_save_additional_grading_for_comp($courseid, $descriptorid, $studentid, $additionalinfo, $comptype = BLOCK_EXACOMP_TYPE_DESCRIPTOR, $subjectid = -1, $admingrading = false) {
     global $DB, $USER;
 
+    if ($comptype == BLOCK_EXACOMP_TYPE_DESCRIPTOR) {
+        // student descriptors can only be assessed for the student they belong to, by this student or the teachers
+        \block_exacomp\competence_grid::require_can_assess_descriptor($descriptorid, $studentid);
+    }
+
     if (is_string($additionalinfo)) {
         // force additional info to be stored with a dot as decimal mark
         $additionalinfo = (float)str_replace(",", ".", $additionalinfo);
@@ -10765,7 +10823,10 @@ function block_exacomp_get_grid_for_competence_profile_topic_data($courseid, $st
 
     //$topic->descriptors are only PARENTdescriptors, which in turn have childdescriptors in the structure
     foreach ($topic->descriptors as $descriptor) {
-
+        // teachers don't get the student descriptors here, so skip them for students too, else their grid would differ
+        if (\block_exacomp\competence_grid::get_descriptor_studentid($descriptor)) {
+            continue;
+        }
 
         $evaluation = block_exacomp_get_comp_eval($courseid, BLOCK_EXACOMP_ROLE_TEACHER, $studentid, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor->id);
         $student_evaluation = block_exacomp_get_comp_eval($courseid, BLOCK_EXACOMP_ROLE_STUDENT, $studentid, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor->id);
@@ -11137,6 +11198,9 @@ function block_exacomp_get_visible_descriptors_for_subject($courseid, $subjectid
 		WHERE ct.courseid = ? AND t.subjid = ? AND
 
 		" . (($parent) ? "d.parentid = 0" : "d.parentid!=0") . "
+
+		-- student descriptors are not assessed by teachers, so they are not part of the statistics
+		AND d.studentid = 0
 
 		AND ((dv.visible = 1 AND dv.studentid = 0 AND NOT EXISTS
 		  (SELECT *
@@ -11733,7 +11797,16 @@ function block_exacomp_get_visible_own_and_child_examples_for_descriptor($course
 function block_exacomp_get_data_for_profile_comparison($courseid, $subject, $student) {
     $student = block_exacomp_get_user_information_by_course($student, $courseid);
 
+    // teachers don't have the student descriptors of the student in the competence tree
+    $studentDescriptors = \block_exacomp\competence_grid::get_student_descriptors($courseid, $student->id);
+
     foreach ($subject->subs as $topic) {
+        foreach ($studentDescriptors as $descriptor) {
+            if ($descriptor->topicid == $topic->id && !isset($topic->descriptors[$descriptor->id])) {
+                $topic->descriptors[$descriptor->id] = $descriptor;
+            }
+        }
+
         foreach ($topic->descriptors as $descriptor) {
             $descriptor->examples = block_exacomp_get_visible_own_and_child_examples_for_descriptor($courseid, $descriptor->id, $student->id);
         }
@@ -12644,6 +12717,12 @@ function block_exacomp_require_item_capability($cap, $item) {
             }
         }
     } else if ($item instanceof \block_exacomp\descriptor && in_array($cap, [BLOCK_EXACOMP_CAP_MODIFY, BLOCK_EXACOMP_CAP_DELETE])) {
+        // student descriptors can only be changed by the student they belong to, not even by teachers
+        \block_exacomp\competence_grid::require_can_modify_descriptor($item->id);
+        if (\block_exacomp\competence_grid::get_descriptor_studentid($item)) {
+            return true;
+        }
+
         // only if it is not imported utem (custom)
         if ($item->source == BLOCK_EXACOMP_DATA_SOURCE_CUSTOM || $item->source === 0) {
             // is this a creator of custom element?
@@ -14026,6 +14105,8 @@ function block_exacomp_set_descriptor_gradingisold($courseid, $compid, $studenti
  */
 function block_exacomp_unset_descriptor_gradingisold($courseid, $compid, $studentid) {
     global $DB;
+
+    \block_exacomp\competence_grid::require_can_assess_descriptor($compid, $studentid);
     $data = array();
     $data["gradingisold"] = 0;
     //set the gradingisoldflag of the parent

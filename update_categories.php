@@ -29,6 +29,7 @@ $descrid = required_param('descrid', PARAM_INT);
 block_exacomp_require_login($courseid);
 $context = context_course::instance($courseid);
 block_exacomp_require_teacher($context);
+\block_exacomp\competence_grid::require_can_modify_descriptor($descrid);
 
 /* PAGE URL - MUST BE CHANGED */ //why though? RW
 $PAGE->set_url('/blocks/exacomp/update_categories.php', array('courseid' => $courseid));

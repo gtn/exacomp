@@ -73,6 +73,11 @@ $descrid = optional_param('descrid', -1, PARAM_INT);
 $topicid = optional_param('topicid', -1, PARAM_INT);
 $crosssubjid = optional_param('crosssubjid', -1, PARAM_INT);
 
+// the descriptors to which the example or question gets attached, when the form is saved
+foreach (array_merge([$descrid], block_exacomp\param::optional_array('descriptor', array(PARAM_INT => PARAM_INT)) ?: []) as $descriptorid) {
+    \block_exacomp\competence_grid::require_can_modify_descriptor($descriptorid);
+}
+
 // if($descid == -1 && $topicid == -1 && $crosssubjid != -1){ //add to a crosssubject
 
 // }else if($descrid != -1 && $topicid != -1){
