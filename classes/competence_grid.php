@@ -60,8 +60,18 @@ class competence_grid {
     /**
      * Creates a descriptor in the topic, which belongs to the current user and is hidden for all other students.
      */
-    public static function add_student_descriptor($courseid, $topicid, string $title): descriptor {
+    public static function add_student_descriptor($courseid, $topicid, string $title, int $niveauid = 0): descriptor {
         global $DB, $USER;
+
+        //add student descriptor only if student descriptors are enabled
+        if (!BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS) {
+            throw new \block_exacomp_permission_exception('Personal competencies are disabled');
+        }
+
+        // Course capabilities alone do not guarantee enrolment.
+        if (!is_enrolled(\context_course::instance($courseid), $USER)) {
+            throw new \block_exacomp_permission_exception('Student is not enrolled in the course');
+        }
 
         // teachers never get student descriptors in the competence grid, so their own ones would be invisible for them
         if (!block_exacomp_is_student($courseid)) {
@@ -72,10 +82,32 @@ class competence_grid {
             throw new \block_exacomp_permission_exception('No course topic');
         }
 
+        // A course topic may still be hidden from the student.
+        $topic = topic::get($topicid);
+        if (!$topic || !block_exacomp_is_topic_visible($courseid, $topic, $USER->id)) {
+            throw new \block_exacomp_permission_exception('Topic is not visible');
+        }
+
+        // Use the same available levels as the subject's level selector. A level is optional when all levels are displayed.
+        if ($niveauid !== 0) {
+            $niveaus = block_exacomp_get_niveaus_for_subject($topic->subjid);
+
+            if (!isset($niveaus[$niveauid]) || !block_exacomp_is_niveau_visible($courseid, $topicid, $USER->id, $niveauid)) {
+                throw new \block_exacomp_permission_exception('Invalid difficulty level');
+            }
+        }
+
+        // Reject empty titles and enforce the database field length.
+        $title = trim($title);
+        if ($title === '' || \core_text::strlen($title) > 1333) {
+            throw new \invalid_parameter_exception('Invalid descriptor title');
+        }
+
         return descriptor::insertInCourse($courseid, [
             'topicid' => $topicid,
             'title' => $title,
             'studentid' => $USER->id,
+            'niveauid' => $niveauid ?: null,
         ]);
     }
 

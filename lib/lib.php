@@ -15535,3 +15535,78 @@ function block_exacomp_delete_grids_missing_from_komet_import() {
 function block_exacomp_can_teacher_import_grid() {
     return get_config('exacomp', 'teacher_can_import_grid');
 }
+
+/**
+ * Requires permission to edit or delete a personal descriptor
+ * in the current course.
+ *
+ * @param \block_exacomp\descriptor $descriptor Descriptor to modify.
+ * @param int $courseid Course in which the operation is requested.
+ * @return void
+ * @throws block_exacomp_permission_exception
+ */
+function block_exacomp_require_personal_descriptor_modification(\block_exacomp\descriptor $descriptor, int $courseid): void {
+    global $USER;
+
+    if (!BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS || !\block_exacomp\competence_grid::get_descriptor_studentid($descriptor)) {
+        throw new block_exacomp_permission_exception('Personal descriptor modification is not available');
+    }
+
+    // Reuse the existing ownership check.
+    \block_exacomp\competence_grid::require_can_modify_descriptor($descriptor->id);
+
+    $context = context_course::instance($courseid);
+
+    if (!block_exacomp_is_student($context) || !is_enrolled($context, $USER) || (int)$descriptor->creatorid !== (int)$USER->id || !in_array($courseid, block_exacomp_get_courseids_by_descriptor($descriptor->id))) {
+        throw new block_exacomp_permission_exception('Not allowed to modify this personal descriptor');
+    }
+}
+
+/**
+ * Deletes a personal descriptor and its associated records.
+ *
+ * @param \block_exacomp\descriptor $descriptor Descriptor to delete.
+ * @param int $courseid Course in which deletion is requested.
+ * @return void
+ * @throws block_exacomp_permission_exception
+ */
+function block_exacomp_delete_personal_descriptor(\block_exacomp\descriptor $descriptor, int $courseid): void {
+    global $DB;
+
+    block_exacomp_require_personal_descriptor_modification($descriptor, $courseid);
+
+    $descriptorid = $descriptor->id;
+
+    // Prevent orphaned child descriptors.
+    if ($DB->record_exists(BLOCK_EXACOMP_DB_DESCRIPTORS, ['parentid' => $descriptorid])) {
+        throw new block_exacomp_permission_exception('Cannot delete a personal descriptor with child descriptors');
+    }
+
+    $transaction = $DB->start_delegated_transaction();
+
+    // Remove descriptor associations.
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCTOPICS, ['descrid' => $descriptorid]);
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCVISIBILITY, ['descrid' => $descriptorid]);
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCCAT, ['descrid' => $descriptorid]);
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCEXAMP, ['descrid' => $descriptorid]);
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCCROSS, ['descrid' => $descriptorid]);
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCRIPTOR_QUESTION, ['descrid' => $descriptorid]);
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCBADGE, ['descid' => $descriptorid]);
+
+    // Remove assessments and competency-specific associations.
+    foreach ([BLOCK_EXACOMP_TYPE_DESCRIPTOR, BLOCK_EXACOMP_TYPE_DESCRIPTOR_PARENT, BLOCK_EXACOMP_TYPE_DESCRIPTOR_CHILD] as $comptype) {
+        $conditions = ['compid' => $descriptorid, 'comptype' => $comptype,];
+
+        $DB->delete_records(BLOCK_EXACOMP_DB_COMPETENCES, $conditions);
+        $DB->delete_records(BLOCK_EXACOMP_DB_COMPETENCE_USER_MM, $conditions);
+        $DB->delete_records(BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY, $conditions);
+        $DB->delete_records(BLOCK_EXACOMP_DB_GLOBALGRADINGS, $conditions);
+
+        $DB->delete_records(BLOCK_EXACOMP_DB_ITEM_MM, ['exacomp_record_id' => $descriptorid,'competence_type' => $comptype,]);
+    }
+
+    // Delete the descriptor itself
+    $DB->delete_records(BLOCK_EXACOMP_DB_DESCRIPTORS, ['id' => $descriptorid]);
+
+    $transaction->allow_commit();
+}

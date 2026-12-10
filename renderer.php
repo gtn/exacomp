@@ -2447,8 +2447,19 @@ class block_exacomp_renderer extends plugin_renderer_base {
                     }
                 }
 
+                // Allow students to add personal descriptors in their own competency grid.
+                $canaddpersonal = BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS
+                    && !$editmode
+                    && !$crosssubjid
+                    && !$this->is_print_mode()
+                    && !$forReport
+                    && !$hideAllActionButtons
+                    && $data->role == BLOCK_EXACOMP_ROLE_STUDENT
+                    && $studentid == $USER->id
+                    && block_exacomp_is_student($data->courseid);
+
                 // display topic header in edit mode, else the add descriptor field won't show up
-                if ($editmode || (!empty($topic->descriptors) && $display_topic_header_row)) {
+                if ($editmode || $canaddpersonal || (!empty($topic->descriptors) && $display_topic_header_row)) {
                     $rows[] = $topicRow;
                 }
 
@@ -2466,7 +2477,7 @@ class block_exacomp_renderer extends plugin_renderer_base {
                     $this->descriptors($rows, $child_level, $topic->descriptors, $child_data, $students, $profoundness, $editmode, true, true, $crosssubjid, $parent_visible, $isEditingTeacher, $forReport, $hideAllActionButtons);
                 }
 
-                if ($editmode && !$crosssubjid) {
+                if (($editmode || $canaddpersonal ) && !$crosssubjid) {
                     // kompetenz hinzufuegen (nicht bei themen)
                     $niveauid = optional_param('niveauid', BLOCK_EXACOMP_SHOW_ALL_NIVEAUS, PARAM_INT);
                     //do not set niveauid for new descriptor if "show all" niveaus is selected
@@ -2656,6 +2667,24 @@ class block_exacomp_renderer extends plugin_renderer_base {
                         $titleCell->text .= html_writer::link('#', $this->pix_icon('t/down', block_exacomp_get_string('move_down')),
                             array('exa-type' => 'descriptor-sorting', 'exa-direction' => 'down', 'exa-descriptorid' => $descriptor->id, 'exa-topicid' => $descriptor->topicid));
                     }
+                    // Only the creator may edit and delete personal descriptors in their own grid.
+                    if (BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS && !$editmode && !$crosssubjid && !$hideAllActionButtons && $data->role == BLOCK_EXACOMP_ROLE_STUDENT && $studentid == $USER->id
+                        && (int)($descriptor->studentid ?? 0) === (int)$USER->id && (int)($descriptor->descriptor_creatorid ?? 0) === (int)$USER->id && block_exacomp_is_student($data->courseid)) {
+                        $titleCell->text .= html_writer::link('descriptor.php?courseid=' . $data->courseid . '&id=' . $descriptor->id, $this->pix_icon('i/edit', block_exacomp_get_string('edit')),
+                            array('exa-type' => 'iframe-popup', 'target' => '_blank')
+                        );
+                        // Delete personal descriptor after confirmation.
+                        $titleCell->text .= html_writer::link(
+                            '',
+                            $this->pix_icon('t/delete', block_exacomp_get_string('delete')),
+                            [
+                                'onclick' => 'if (confirm('
+                                    . json_encode(block_exacomp_get_string('delete_confirmation_descr', null, $descriptor->title))
+                                    . ')) block_exacomp.delete_descriptor(' . (int)$descriptor->id . '); return false;'
+                            ]
+                        );
+                    }
+
                 }
                 /*if ($editmode) {
 					$titleCell->text .= ' '.$this->source_info($descriptor->source);

@@ -179,7 +179,12 @@ switch ($action) {
                 'title' => PARAM_TEXT,
             )));
             foreach ($new_descriptors as $descriptor) {
-                descriptor::insertInCourse($courseid, $descriptor);
+                if ($isTeacher) {
+                    descriptor::insertInCourse($courseid, $descriptor);
+                } else {
+                    // Use the dedicated creation method to assign student ownership.
+                    \block_exacomp\competence_grid::add_student_descriptor($courseid, $descriptor->topicid ?? 0, $descriptor->title ?? '', $descriptor->niveauid ?? 0);
+                }
             }
         }
 
@@ -451,11 +456,20 @@ switch ($action) {
         block_exacomp_descriptor_order($descriptorid, $direction, $courseid, $topicid);
         die('ok');
     case 'delete-descriptor':
+        $descriptor = descriptor::get( ['id' => required_param('id', PARAM_INT)], null, MUST_EXIST);
+
+        // Personal descriptors require ownership checks and separate cleanup.
+        if (\block_exacomp\competence_grid::get_descriptor_studentid($descriptor)) {
+            block_exacomp_delete_personal_descriptor($descriptor, $courseid);
+            break;
+        }
+
+        // Preserve the existing teacher restriction for regular descriptors.
         if (!$isTeacher) {
             throw new moodle_exception('noteacher');
         }
 
-        block_exacomp_delete_custom_descriptor(required_param('id', PARAM_INT));
+        block_exacomp_delete_custom_descriptor($descriptor->id);
         break;
     case 'allow-resubmission':
         if (!$isTeacher) {

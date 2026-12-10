@@ -43,17 +43,31 @@ $PAGE->set_pagelayout('embedded');
 
 /* CONTENT REGION */
 
-block_exacomp_require_teacher($context);
-if ($item) {
-    block_exacomp_require_item_capability(BLOCK_EXACOMP_CAP_MODIFY, $item);
+$ispersonal = $item && \block_exacomp\competence_grid::get_descriptor_studentid($item) > 0;
+
+if ($ispersonal) {
+    block_exacomp_require_personal_descriptor_modification($item, $courseid);
+} else {
+    // Preserve the existing teacher restriction for regular descriptors.
+    block_exacomp_require_teacher($context);
+
+    if ($item) {
+        block_exacomp_require_item_capability(BLOCK_EXACOMP_CAP_MODIFY, $item);
+    }
 }
 
 // TODO: check permissions, check if item is BLOCK_EXACOMP_DATA_SOURCE_CUSTOM
 
 if ($item && optional_param('action', '', PARAM_TEXT) == 'delete') {
     require_sesskey();
-    block_exacomp_require_item_capability(BLOCK_EXACOMP_CAP_DELETE, $item);
-    $item->delete();
+
+    // Personal descriptors require ownership checks and additional cleanup.
+    if ($ispersonal) {
+        block_exacomp_delete_personal_descriptor($item, $courseid);
+    } else {
+        block_exacomp_require_item_capability(BLOCK_EXACOMP_CAP_DELETE, $item);
+        $item->delete();
+    }
 
     echo $output->popup_close_and_reload();
     exit;
@@ -75,12 +89,15 @@ class block_exacomp_local_item_form extends moodleform {
         $mform->setType('title', PARAM_TEXT);
         $mform->addRule('title', block_exacomp_get_string("titlenotemtpy"), 'required', null, 'client');
 
-        if ($this->_customdata['hasNiveau']) {
-            $mform->addElement('selectgroups', 'niveauid', block_exacomp_get_string('niveau'), block_exacomp_get_select_niveau_items(false));
-        }
+        // Only regular descriptors support editing difficulty levels and categories.
+        if (!$this->_customdata['ispersonal']) {
+            if ($this->_customdata['hasNiveau']) {
+                $mform->addElement('selectgroups', 'niveauid', block_exacomp_get_string('niveau'), block_exacomp_get_select_niveau_items(false));
+            }
 
-        $element = $mform->addElement('select', 'categories', block_exacomp_get_string('competence_grid_niveau'), $DB->get_records_menu(BLOCK_EXACOMP_DB_CATEGORIES, null, 'title', 'id, title'));
-        $element->setMultiple(true);
+            $element = $mform->addElement('select', 'categories', block_exacomp_get_string('competence_grid_niveau'), $DB->get_records_menu(BLOCK_EXACOMP_DB_CATEGORIES, null, 'title', 'id, title'));
+            $element->setMultiple(true);
+        }
 
         $this->add_action_buttons(false);
     }
@@ -103,7 +120,7 @@ class block_exacomp_local_item_form extends moodleform {
 
 }
 
-$form = new block_exacomp_local_item_form($_SERVER['REQUEST_URI'], ['hasNiveau' => !$item->parentid]);
+$form = new block_exacomp_local_item_form($_SERVER['REQUEST_URI'], ['hasNiveau' => !$item->parentid, 'ispersonal' => $ispersonal,]);
 
 if ($item) {
     $data = $item->get_data();
@@ -114,6 +131,18 @@ if ($item) {
 
 if ($formdata = $form->get_data()) {
     require_sesskey();
+
+    // Only update fields that students are allowed to edit.
+    if ($ispersonal) {
+        $title = trim($formdata->title);
+        if ($title === '' || \core_text::strlen($title) > 1333) {
+            throw new \invalid_parameter_exception('Invalid descriptor title');
+        }
+        $item->update(['title' => $title,'editor' => fullname($USER),]);
+        echo $output->popup_close_and_reload();
+        exit;
+    }
+
     $new = new stdClass();
     $new->title = $formdata->title;
     $new->niveauid = $formdata->niveauid;
