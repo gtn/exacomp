@@ -2799,9 +2799,16 @@ function block_exacomp_get_taxonomies($sourceid = null) {
  * @param int $courseid
  * @param int $topicid
  * @param bool $showalldescriptors
+ * @param bool $mind_visibility Whether to consider descriptor visibility.
+ * @param bool $showonlyvisible Whether to return only visible descriptors.
+ * @param bool $includeinternalpersonal Include personal descriptors for internal maintenance only.
+ * @return array Descriptor records.
  */
-function block_exacomp_get_descriptors_by_topic($courseid, $topicid, $showalldescriptors = false, $mind_visibility = false, $showonlyvisible = true) {
+function block_exacomp_get_descriptors_by_topic($courseid, $topicid, $showalldescriptors = false, $mind_visibility = false, $showonlyvisible = true, bool $includeinternalpersonal = false) {
     global $DB;
+    // Personal descriptors are excluded from general reads.
+    [$ownershipsql] = block_exacomp_descriptor_ownership_sql();
+    $ownershipwhere = $includeinternalpersonal ? '' : " WHERE $ownershipsql ";
 
     if (!$showalldescriptors) {
         $showalldescriptors = block_exacomp_get_settings_by_course($courseid)->show_all_descriptors;
@@ -2819,8 +2826,8 @@ function block_exacomp_get_descriptors_by_topic($courseid, $topicid, $showalldes
         . ($showalldescriptors ? '' : '
                 JOIN {' . BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY . '} ca ON d.id=ca.compid AND ca.comptype=' . BLOCK_EXACOMP_TYPE_DESCRIPTOR . '
                     AND ca.activityid IN (' . block_exacomp_get_allowed_course_modules_for_course_for_select($courseid) . ')
-            ') . '
-		ORDER BY d.sorting';
+            ') . $ownershipwhere . '
+        ORDER BY d.sorting';
 
     $descriptors = $DB->get_records_sql($sql, array($courseid, $courseid, $courseid));
 
@@ -2843,6 +2850,9 @@ function block_exacomp_get_descriptors_by_topic($courseid, $topicid, $showalldes
 function block_exacomp_get_descriptors_by_subject($subjectid, $niveaus = true) {
     global $DB;
 
+    // General subject queries must not expose personal descriptors.
+    [$ownershipsql] = block_exacomp_descriptor_ownership_sql();
+
     $sql = "SELECT d.*, dt.topicid, t.title as topic_title, t.sorting as topic_sorting
               FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d,
                     {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} dt,
@@ -2856,6 +2866,7 @@ function block_exacomp_get_descriptors_by_subject($subjectid, $niveaus = true) {
         $sql .= " AND d.niveauid > 0";
     }
     $sql .= " AND dt.topicid = t.id ";
+    $sql .= " AND $ownershipsql ";
     $sql .= ' ORDER BY t.sorting, t.title, d.sorting, d.title, d.skillid, dt.topicid, d.niveauid ';
 
     return $DB->get_records_sql($sql, array($subjectid));
@@ -4653,7 +4664,7 @@ function block_exacomp_normalize_course_visibilities($courseid) {
 
     foreach ($topicids as $topicid) {
         //insert descriptors in block_exacompdescrvisibility
-        $descriptors_topic = block_exacomp_get_descriptors_by_topic($courseid, $topicid, true);
+        $descriptors_topic = block_exacomp_get_descriptors_by_topic($courseid, $topicid, true, includeinternalpersonal: true);
         foreach ($descriptors_topic as $descriptor) {
             $descriptors[$descriptor->id] = $descriptor;
         }
@@ -6920,12 +6931,16 @@ function block_exacomp_get_competence_tree_for_cross_subject($courseid, $cross_s
     return block_exacomp\subject::create_objects($subjects);
 }
 
-function block_exacomp_get_descriptors_assigned_to_cross_subject($crosssubjid) {
+function block_exacomp_get_descriptors_assigned_to_cross_subject($crosssubjid) {#
+
+    // General cross-subject queries must not expose personal descriptors.
+    [$ownershipsql] = block_exacomp_descriptor_ownership_sql();
+
     return g::$DB->get_records_sql("
 		SELECT d.*
 		FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d
 		JOIN {" . BLOCK_EXACOMP_DB_DESCCROSS . "} dc ON d.id = dc.descrid
-		WHERE dc.crosssubjid = ?
+		WHERE dc.crosssubjid = ? AND $ownershipsql
 	", array($crosssubjid));
 }
 
@@ -7002,6 +7017,9 @@ function block_exacomp_get_topics_for_cross_subject($courseid, $crosssubj) {
 function block_exacomp_get_descriptors_for_cross_subject($courseid, $cross_subject, $onlyAssignedChildren = false) {
     global $DB;
 
+    // Only regular descriptors are included in general cross-subject views.
+    [$ownershipsql] = block_exacomp_descriptor_ownership_sql();
+
     $crosssubjid = is_scalar($cross_subject) ? $cross_subject : $cross_subject->id;
 
     $assignedDescriptors = block_exacomp_get_descriptors_assigned_to_cross_subject($crosssubjid);
@@ -7038,7 +7056,7 @@ function block_exacomp_get_descriptors_for_cross_subject($courseid, $cross_subje
         . 'JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id '
         . 'JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid = 0 '
         . 'LEFT JOIN {' . BLOCK_EXACOMP_DB_NIVEAUS . '} n ON n.id = d.niveauid '
-        . 'WHERE d.id IN(' . join(',', $searchDescriptorIds) . ')';
+        . 'WHERE d.id IN(' . join(',', $searchDescriptorIds) . ') AND ' . $ownershipsql;
 
     $descriptors = \block_exacomp\descriptor::get_objects_sql($sql);
 
@@ -7364,7 +7382,7 @@ function block_exacomp_is_topic_used($courseid, $topic, $studentid) {
         }
     }
 
-    $descriptors = block_exacomp_get_descriptors_by_topic($courseid, $topic->id);
+    $descriptors = block_exacomp_get_descriptors_by_topic($courseid, $topic->id, includeinternalpersonal: true);
     foreach ($descriptors as $descriptor) {
         $descriptor->children = block_exacomp_get_child_descriptors($descriptor, $courseid);
         if (block_exacomp_descriptor_used($courseid, $descriptor, $studentid)) {
@@ -11248,13 +11266,16 @@ function block_exacomp_map_value_to_grading($course) {
 function block_exacomp_get_visible_descriptors_for_subject($courseid, $subjectid, $userid = 0, $parent = true) {
     global $DB;
 
+    // General statistics must not include personal descriptors.
+    [$ownershipsql] = block_exacomp_descriptor_ownership_sql();
+
     $sql = "SELECT DISTINCT d.id, d.title FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d
 		LEFT JOIN {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} dt ON d.id = dt.descrid
 		LEFT JOIN {" . BLOCK_EXACOMP_DB_COURSETOPICS . "} ct ON dt.topicid = ct.topicid
 		LEFT JOIN {" . BLOCK_EXACOMP_DB_DESCVISIBILITY . "} dv ON d.id = dv.descrid AND dv.courseid = ct.courseid
 		LEFT JOIN {" . BLOCK_EXACOMP_DB_TOPICVISIBILITY . "} tv ON dt.topicid = tv.topicid AND tv.courseid = ct.courseid AND tv.niveauid IS NULL
 		LEFT JOIN {" . BLOCK_EXACOMP_DB_TOPICS . "} t ON ct.topicid = t.id
-		WHERE ct.courseid = ? AND t.subjid = ? AND
+		WHERE ct.courseid = ? AND t.subjid = ? AND $ownershipsql AND
 
 		" . (($parent) ? "d.parentid = 0" : "d.parentid!=0") . "
 
@@ -14249,7 +14270,7 @@ function block_exacomp_delete_tree($courseid = 0, $startlevel = '', $parentid = 
                 $DB->delete_records(BLOCK_EXACOMP_DB_COURSETOPICS, array('topicid' => $topicid, 'courseid' => $courseid));
                 $DB->delete_records(BLOCK_EXACOMP_DB_DESCTOPICS, array('topicid' => $topicid));
                 $DB->delete_records(BLOCK_EXACOMP_DB_TOPICVISIBILITY, array('topicid' => $topicid, 'courseid' => $courseid, 'niveauid' => null));
-                $descriptorsToDelete = array_merge($descriptorsToDelete, block_exacomp_get_descriptors_by_topic($courseid, $topicid, true));
+                $descriptorsToDelete = array_merge($descriptorsToDelete, block_exacomp_get_descriptors_by_topic($courseid, $topicid, true, includeinternalpersonal: true));
                 $topicObj->delete();
             }
         case 'niveau':
@@ -15023,6 +15044,7 @@ function block_exacomp_get_topics_for_radar_graph($courseid, $studentid, $subjec
                         AND c.' . $valuefield . ' ' . $direction . ' ?
                         AND c.' . $valuefield . ' > -1
                         AND c.courseid = ?
+                        AND d.studentid IS NULL
                         AND d.parentid = 0'; // only parents?
 
         $competencies = $DB->get_records_sql($sql, array($topic->id, BLOCK_EXACOMP_ROLE_TEACHER, $studentid, $negativeLimit, $courseid));
@@ -15041,6 +15063,7 @@ function block_exacomp_get_topics_for_radar_graph($courseid, $studentid, $subjec
 		                AND c.userid = ?
 		                AND c.value >= ?
 		                AND c.courseid = ?
+                        AND d.studentid IS NULL
 		                AND d.parentid = 0';
         $competencies = $DB->get_records_sql($sql, array($topic->id, BLOCK_EXACOMP_ROLE_STUDENT, $studentid, $selfLimit, $courseid));
         $topic->student = 0;

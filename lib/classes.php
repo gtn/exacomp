@@ -1265,7 +1265,7 @@ class descriptor extends db_record {
             $descriptor->parentid = 0;
 
             // TODO
-            $siblings = block_exacomp_get_descriptors_by_topic($courseid, $topicid);
+            $siblings = block_exacomp_get_descriptors_by_topic($courseid, $topicid, includeinternalpersonal: true);
         } else {
             throw new moodle_exception('parentid or topicid not submitted');
         }
