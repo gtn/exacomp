@@ -2519,8 +2519,8 @@ class block_exacomp_renderer extends plugin_renderer_base {
         foreach ($descriptors as $descriptor) {
             $descriptor_parent_visible = $parent_visible;
 
-            // if plugin setting 'show_teacherdescriptors_global' is disabled - hide descriptors from other creators
-            if (!get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
+            // Personal descriptors have their own ownership rules.
+            if (empty($descriptor->studentid) && !get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
                 continue;
             }
 

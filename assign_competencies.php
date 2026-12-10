@@ -122,6 +122,13 @@ if ($course_settings->nostudents) {
     $allCourseStudents = array();
 }
 
+// Only include personal descriptors when an individual course student is selected.
+$teacherstudentid = 0;
+
+if ($isTeacher && !$editmode && !$course_settings->nostudents && $studentid > 0 && isset($allCourseStudents[$studentid])) {
+    $teacherstudentid = (int)$studentid;
+}
+
 //var_dump($editmode);
 //die;
 $competence_tree = block_exacomp_get_competence_tree($courseid,
@@ -138,7 +145,8 @@ $competence_tree = block_exacomp_get_competence_tree($courseid,
     ($isTeacher) ? false : true,
     false,
     null,
-    $editmode);
+    $editmode,
+    $teacherstudentid);
 
 // skip all niveaus that are empty for the selected topic if not in editmode
 if ($topicid && $topicid != -1) {

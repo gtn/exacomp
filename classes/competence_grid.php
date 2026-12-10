@@ -24,17 +24,27 @@ require_once __DIR__ . '/../inc.php';
 
 class competence_grid {
     /**
-     * Student descriptors (studentid > 0) are created by a student, belong only to this student and must not be visible to anybody else.
-     * Teachers don't get them here, they only see them in the competence profile of the student.
+     * Returns an SQL filter for regular descriptors and permitted student descriptors.
      *
-     * @return string sql condition for the descriptor table, which keeps the normal descriptors and the student descriptors of the current user
+     * @param int $courseid Course ID.
+     * @param string $alias Descriptor table alias.
+     * @param int $teacherstudentid Selected student in the teacher's individual overview, or 0.
+     * @return string SQL condition for the descriptor table.
      */
-    public static function get_student_descriptor_filter_sql($courseid, string $alias = 'd'): string {
+    public static function get_student_descriptor_filter_sql($courseid, string $alias = 'd', int $teacherstudentid = 0): string {
         global $USER;
 
         $studentids = [0];
         if ($courseid > 0 && !block_exacomp_is_teacher($courseid)) {
             $studentids[] = (int)$USER->id;
+        } else if ($courseid > 0 && BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS && $teacherstudentid > 0) {
+            // Include personal descriptors only for an enrolled student in the teacher's individual overview.
+            $context = \context_course::instance($courseid);
+
+            if (is_enrolled($context, $teacherstudentid, 'block/exacomp:student')
+                && !block_exacomp_is_teacher($context, $teacherstudentid)) {
+                $studentids[] = $teacherstudentid;
+            }
         }
 
         return " {$alias}.studentid IN (" . join(',', $studentids) . ") ";

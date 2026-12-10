@@ -2422,8 +2422,9 @@ function block_exacomp_get_settings_by_course($courseid = 0) {
  * returns all descriptors
  *
  * @param $courseid if course id =0 all possible descriptors are returned
+ * @param int $teacherstudentid Selected student in the teacher's individual overview, or 0.
  */
-function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = false, $subjectid = 0, $showallexamples = true, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES), $showonlyvisible = false, $include_childs = true) {
+function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = false, $subjectid = 0, $showallexamples = true, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES), $showonlyvisible = false, $include_childs = true, int $teacherstudentid = 0) {
     if (!$courseid) {
         $showalldescriptors = true;
         $showonlyvisible = false;
@@ -2440,7 +2441,7 @@ function block_exacomp_get_descriptors($courseid = 0, $showalldescriptors = fals
 		FROM {' . BLOCK_EXACOMP_DB_TOPICS . '} t
 		' . (($courseid > 0) ? ' JOIN {' . BLOCK_EXACOMP_DB_COURSETOPICS . '} topmm ON topmm.topicid=t.id AND topmm.courseid=? ' . (($subjectid > 0) ? ' AND t.subjid = ' . $subjectid . ' ' : '') : '') . '
 		JOIN {' . BLOCK_EXACOMP_DB_DESCTOPICS . '} desctopmm ON desctopmm.topicid=t.id
-		JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid=0 AND ' . \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid) . '
+		JOIN {' . BLOCK_EXACOMP_DB_DESCRIPTORS . '} d ON desctopmm.descrid=d.id AND d.parentid=0 AND ' . \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid, 'd', $teacherstudentid) . '
 		-- left join, because courseid=0 has no descvisibility!
 		LEFT JOIN {' . BLOCK_EXACOMP_DB_DESCVISIBILITY . '} dvis ON dvis.descrid=d.id AND dvis.studentid=0 AND dvis.courseid=?
 		' . ($showonlyvisible ? ' AND dvis.visible = 1 ' : '') . '
@@ -2847,11 +2848,12 @@ function block_exacomp_get_descriptors_by_niveau($courseid, $niveauid, $topicid 
  * @param int $courseid
  * @param int $subjectid
  * @param int $topicid
+ * @param int $teacherstudentid Selected student in the teacher's individual overview, or 0.
  * @return \block_exacomp\subject[]
  */
 function block_exacomp_get_competence_tree($courseid = 0, $subjectid = null, $topicid = null, $showalldescriptors = false, $niveauid = null, $showallexamples = true, $filteredtaxonomies = array(BLOCK_EXACOMP_SHOW_ALL_TAXONOMIES),
     $calledfromoverview = false,
-    $calledfromactivities = false, $showonlyvisible = false, $without_descriptors = false, $showonlyvisibletopics = false, $include_childs = true, $filteredDescriptors = null, $editmode = false) {
+    $calledfromactivities = false, $showonlyvisible = false, $without_descriptors = false, $showonlyvisibletopics = false, $include_childs = true, $filteredDescriptors = null, $editmode = false, int $teacherstudentid = 0) {
     global $DB, $USER;
 
     if (!$showalldescriptors) {
@@ -2896,7 +2898,8 @@ function block_exacomp_get_competence_tree($courseid = 0, $subjectid = null, $to
     if ($without_descriptors) {
         $allDescriptors = array();
     } else {
-        $allDescriptors = block_exacomp_get_descriptors($courseid, $showalldescriptors, 0, $showallexamples, $filteredtaxonomies, $showonlyvisible, $include_childs);
+        // Include personal descriptors only in the individual assessment overview.
+        $allDescriptors = block_exacomp_get_descriptors($courseid, $showalldescriptors, 0, $showallexamples, $filteredtaxonomies, $showonlyvisible, $include_childs, $calledfromoverview && !$editmode ? $teacherstudentid : 0);
     }
 
     if ($filteredDescriptors && is_array($filteredDescriptors) && count($filteredDescriptors) > 0) {
@@ -2915,8 +2918,9 @@ function block_exacomp_get_competence_tree($courseid = 0, $subjectid = null, $to
             continue;
         }
 
-        // if this descriptor is from other teacher and 'show_teacherdescriptors_global' is not enabled
-        if (!get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
+        // Apply the teacher-created descriptor filter only to regular descriptors.
+        // Personal descriptors are already restricted by the ownership filter.
+        if (empty($descriptor->studentid) && !get_config('exacomp', 'show_teacherdescriptors_global') && isset($descriptor->descriptor_creatorid) && $descriptor->descriptor_creatorid != $USER->id) {
             continue;
         }
 
