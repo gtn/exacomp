@@ -186,3 +186,7 @@ $string['competencegrid_nodata'] = 'In case the competence grid is empty the out
 //Detail view
 $string['detail_description'] = 'Use activities to evaluate competencies.';
 
+//student descriptors
+$string['settings_enable_personal_descriptors'] = 'Activa les competències personals';
+$string['settings_enable_personal_descriptors_description'] = 'Els estudiants poden crear, editar i suprimir les seves pròpies competències. El professorat pot avaluar-les a la vista individual de cada estudiant.';
+

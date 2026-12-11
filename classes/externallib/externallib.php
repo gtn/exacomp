@@ -10462,10 +10462,12 @@ class externallib extends base {
         $student = block_exacomp_get_user_information_by_course($student, $courseid);
         $descriptors = block_exacomp_get_descriptors_by_topic($courseid, $topicid);
 
-        // teachers don't get the student descriptors of the student above
-        foreach (competence_grid::get_student_descriptors($courseid, $userid) as $descriptor) {
-            if ($descriptor->topicid == $topicid && !isset($descriptors[$descriptor->id])) {
-                $descriptors[$descriptor->id] = $descriptor->get_data();
+        // Only supplement the competence profile with personal descriptors when enabled.
+        if (get_config('exacomp', 'enable_personal_descriptors')) {
+            foreach (competence_grid::get_student_descriptors($courseid, $userid) as $descriptor) {
+                if ($descriptor->topicid == $topicid && !isset($descriptors[$descriptor->id])) {
+                    $descriptors[$descriptor->id] = $descriptor->get_data();
+                }
             }
         }
 

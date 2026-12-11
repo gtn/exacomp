@@ -34,10 +34,15 @@ class competence_grid {
     public static function get_student_descriptor_filter_sql($courseid, string $alias = 'd', int $teacherstudentid = 0): string {
         global $USER;
 
+        // Exclude personal descriptors when the feature is disabled.
+        if (!get_config('exacomp', 'enable_personal_descriptors')) {
+            return " {$alias}.studentid IN (0) ";
+        }
+
         $studentids = [0];
         if ($courseid > 0 && !block_exacomp_is_teacher($courseid)) {
             $studentids[] = (int)$USER->id;
-        } else if ($courseid > 0 && BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS && $teacherstudentid > 0) {
+        } else if ($courseid > 0 && $teacherstudentid > 0) {
             // Include personal descriptors only for an enrolled student in the teacher's individual overview.
             $context = \context_course::instance($courseid);
 
@@ -74,7 +79,7 @@ class competence_grid {
         global $DB, $USER;
 
         //add student descriptor only if student descriptors are enabled
-        if (!BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS) {
+        if (!get_config('exacomp', 'enable_personal_descriptors')) {
             throw new \block_exacomp_permission_exception('Personal competencies are disabled');
         }
 
@@ -169,6 +174,12 @@ class competence_grid {
 
         // int cast, because some requests contain lists with non numeric values (eg. "freemat")
         $studentid = $DB->get_field(BLOCK_EXACOMP_DB_DESCRIPTORS, 'studentid', ['id' => (int)$descriptorid]);
+
+        // Personal descriptors are unavailable when the feature is disabled.
+        if ($studentid && !get_config('exacomp', 'enable_personal_descriptors')) {
+            throw new \block_exacomp_permission_exception('Personal competencies are disabled');
+        }
+
         if (!$studentid || $studentid == $USER->id) {
             return;
         }
@@ -196,6 +207,12 @@ class competence_grid {
 
         // int cast, because some requests contain lists with non numeric values (eg. "freemat")
         $studentid = $DB->get_field(BLOCK_EXACOMP_DB_DESCRIPTORS, 'studentid', ['id' => (int)$descriptorid]);
+
+        // Personal descriptors cannot be modified when the feature is disabled.
+        if ($studentid && !get_config('exacomp', 'enable_personal_descriptors')) {
+            throw new \block_exacomp_permission_exception('Personal competencies are disabled');
+        }
+
         if ($studentid && $studentid != $USER->id) {
             throw new \block_exacomp_permission_exception('Student descriptor of another student');
         }

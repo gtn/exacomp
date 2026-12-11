@@ -3480,6 +3480,14 @@ Ein anderer Begriff für Niveaustufen ist Taxonomien - z.B. kann die Bloomsche T
         'Von Lehrern erstellte Kompetenzen sind global verfüger. Die Kompetenzen sind damit auch in anderen Kursen mit dem gleichen Raster sichtbar.',
         'Competences created by a teacher are available globally. If the same grid is used in a different course, the competence will be visible.',
     ],
+    'settings_enable_personal_descriptors' => [
+        'Persönliche Kompetenzen aktivieren',
+        'Enable personal competencies',
+    ],
+    'settings_enable_personal_descriptors_description' => [
+        'Studierende können eigene Kompetenzen erstellen, bearbeiten und löschen. Lehrkräfte können diese in der Einzelansicht bewerten.',
+        'Students can create, edit and delete their own competencies. Teachers can assess them in the individual student overview.',
+    ],
     'settings_teacher_can_import_grid' => [
         'Lehrkraft darf Kompetenzraster hochladen',
         'Teachers have permission to upload competency grids',
