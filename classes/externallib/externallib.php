@@ -883,9 +883,14 @@ class externallib extends base {
         $descriptors = array();
         foreach ($descriptors_exam_mm as $descriptor_mm) {
 
-            $descriptors[$descriptor_mm->descrid] = $DB->get_record(BLOCK_EXACOMP_DB_DESCRIPTORS, array(
-                'id' => $descriptor_mm->descrid,
-            ));
+            $descriptor = $DB->get_record(BLOCK_EXACOMP_DB_DESCRIPTORS, array('id' => $descriptor_mm->descrid,));
+
+            // Only include personal descriptors of the requested student when enabled.
+            if (!$descriptor || ($descriptor->studentid && (!get_config('exacomp', 'enable_personal_descriptors') || $descriptor->studentid != $userid))) {
+                continue;
+            }
+
+            $descriptors[$descriptor_mm->descrid] = $descriptor;
 
             $descriptors[$descriptor_mm->descrid]->title = static::custom_htmltrim(strip_tags($descriptors[$descriptor_mm->descrid]->title));
 
@@ -967,9 +972,14 @@ class externallib extends base {
 
         $descriptors = array();
         foreach ($descriptors_quiz_mm as $descriptor_mm) {
-            $descriptors[$descriptor_mm->compid] = $DB->get_record(BLOCK_EXACOMP_DB_DESCRIPTORS, array(
-                'id' => $descriptor_mm->compid,
-            ));
+            $descriptor = $DB->get_record(BLOCK_EXACOMP_DB_DESCRIPTORS, array('id' => $descriptor_mm->compid,));
+
+            // Only include personal descriptors of the requested student when enabled.
+            if (!$descriptor || ($descriptor->studentid && (!get_config('exacomp', 'enable_personal_descriptors') || $descriptor->studentid != $userid))) {
+                continue;
+            }
+
+            $descriptors[$descriptor_mm->compid] = $descriptor;
 
             $isTeacher = $DB->record_exists('block_exacompexternaltrainer', array('trainerid' => $USER->id, 'studentid' => $userid));
             $grading = BLOCK_EXACOMP_ROLE_TEACHER;

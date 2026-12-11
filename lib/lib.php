@@ -11920,6 +11920,8 @@ function block_exacomp_get_solution_visibilities_for_course_and_user($courseid, 
  */
 function block_exacomp_build_example_parent_names($courseid, $exampleid, $exampleObj = null) {
 
+    $descriptorfilter = \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid);
+
     $sql = "SELECT d.id as descrid, d.title as descrtitle, d.parentid as parentid, s.id as subjid, s.title as subjecttitle, t.id as topicid, t.title as topictitle,
 				e.id as exampleid, e.title as exampletitle
 			FROM {" . BLOCK_EXACOMP_DB_SUBJECTS . "} s
@@ -11929,7 +11931,7 @@ function block_exacomp_build_example_parent_names($courseid, $exampleid, $exampl
 			JOIN {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d ON d.id = dt.descrid
 			JOIN {" . BLOCK_EXACOMP_DB_DESCEXAMP . "} de ON d.id = de.descrid
 			JOIN {" . BLOCK_EXACOMP_DB_EXAMPLES . "} e ON e.id = de.exampid
-			WHERE ct.courseid = ? AND e.id = ? ";
+			WHERE ct.courseid = ? AND e.id = ? AND {$descriptorfilter} ";
     $sqlParams = [$courseid, $exampleid];
 
     // use another $sql if it is a virtual example - for old realtion to moodle activity - we know only id of descriptor or topic
@@ -11947,7 +11949,7 @@ function block_exacomp_build_example_parent_names($courseid, $exampleid, $exampl
                 $select .= ", d.id as descrid, d.title as descrtitle, d.parentid as parentid, 0 as exampleid, '' as exampletitle ";
                 $from .= "  JOIN {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} dt ON dt.topicid = t.id
 			                JOIN {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d ON d.id = dt.descrid ";
-                $where .= " AND d.id = ? ";
+                $where .= " AND d.id = ? AND {$descriptorfilter} ";
                 break;
             case BLOCK_EXACOMP_TYPE_TOPIC:
                 $select .= ", 0 as descrid, '' as descrtitle, 0 as parentid, 0 as exampleid, '' as exampletitle ";
@@ -14956,6 +14958,10 @@ function block_exacomp_get_topics_for_radar_graph($courseid, $studentid, $subjec
         $topics = block_exacomp_get_topics_by_course($courseid);
     }
 
+    // Use the same student descriptor filter as the total descriptor count.
+    // Otherwise the calculated percentage could exceed 100%.
+    $descriptorfilter = \block_exacomp\competence_grid::get_student_descriptor_filter_sql($courseid);
+
     foreach ($topics as $topic) {
         $totalDescr = block_exacomp_get_descriptors_by_topic($courseid, $topic->id, false, true);
         // for teacher
@@ -14970,7 +14976,8 @@ function block_exacomp_get_topics_for_radar_graph($courseid, $studentid, $subjec
                         AND c.' . $valuefield . ' ' . $direction . ' ?
                         AND c.' . $valuefield . ' > -1
                         AND c.courseid = ?
-                        AND d.parentid = 0'; // only parents?
+                        AND d.parentid = 0
+                        AND ' . $descriptorfilter;
 
         $competencies = $DB->get_records_sql($sql, array($topic->id, BLOCK_EXACOMP_ROLE_TEACHER, $studentid, $negativeLimit, $courseid));
         $topic->teacher = 0;
@@ -14988,7 +14995,8 @@ function block_exacomp_get_topics_for_radar_graph($courseid, $studentid, $subjec
 		                AND c.userid = ?
 		                AND c.value >= ?
 		                AND c.courseid = ?
-		                AND d.parentid = 0';
+		                AND d.parentid = 0
+		                AND ' . $descriptorfilter;
         $competencies = $DB->get_records_sql($sql, array($topic->id, BLOCK_EXACOMP_ROLE_STUDENT, $studentid, $selfLimit, $courseid));
         $topic->student = 0;
         if (count($totalDescr) > 0) {
