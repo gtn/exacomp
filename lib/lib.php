@@ -161,8 +161,6 @@ const BLOCK_EXACOMP_ASSESSMENT_TYPE_YESNO = 4;
 const BLOCK_EXACOMP_SELF_EVAL_MAX_ENTRIES = 5;
 const BLOCK_EXACOMP_SELF_EVAL_MAX_LENGTH_LONG = 80;
 const BLOCK_EXACOMP_SELF_EVAL_MAX_LENGTH_SHORT = 4;
-// Temporary feature flag for personal descriptors.
-const BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS = true;
 
 const BLOCK_EXACOMP_IS_GLOBAL = 'isglobal';
 
@@ -11806,8 +11804,8 @@ function block_exacomp_get_visible_own_and_child_examples_for_descriptor($course
 function block_exacomp_get_data_for_profile_comparison($courseid, $subject, $student) {
     $student = block_exacomp_get_user_information_by_course($student, $courseid);
 
-    // teachers don't have the student descriptors of the student in the competence tree
-    $studentDescriptors = \block_exacomp\competence_grid::get_student_descriptors($courseid, $student->id);
+    // Only supplement the competence profile with personal descriptors when enabled.
+    $studentDescriptors = get_config('exacomp', 'enable_personal_descriptors') ? \block_exacomp\competence_grid::get_student_descriptors($courseid, $student->id) : [];
 
     foreach ($subject->subs as $topic) {
         foreach ($studentDescriptors as $descriptor) {
@@ -15552,7 +15550,7 @@ function block_exacomp_can_teacher_import_grid() {
 function block_exacomp_require_personal_descriptor_modification(\block_exacomp\descriptor $descriptor, int $courseid): void {
     global $USER;
 
-    if (!BLOCK_EXACOMP_ENABLE_PERSONAL_DESCRIPTORS || !\block_exacomp\competence_grid::get_descriptor_studentid($descriptor)) {
+    if (!get_config('exacomp', 'enable_personal_descriptors') || !\block_exacomp\competence_grid::get_descriptor_studentid($descriptor)) {
         throw new block_exacomp_permission_exception('Personal descriptor modification is not available');
     }
 

@@ -810,3 +810,7 @@ $string['weekly_schedule_disabled'] = 'Прихований матеріал н�
 $string['weekly_schedule_link_to_grid'] = 'Для додавання матеріалів до розкладу скористайтеся оглядом';
 $string['yes_no_No'] = 'Ні';
 $string['yes_no_Yes'] = 'Так';
+
+//student descriptors
+$string['settings_enable_personal_descriptors'] = 'Увімкнути особисті компетентності';
+$string['settings_enable_personal_descriptors_description'] = 'Студенти можуть створювати, редагувати та видаляти власні компетентності. Викладачі можуть оцінювати їх в індивідуальному огляді компетентностей студента.';
