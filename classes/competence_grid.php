@@ -147,10 +147,24 @@ class competence_grid {
     /**
      * Student descriptors are personal data, so they get deleted together with the other data of the user.
      */
-    public static function delete_student_descriptors($studentid): void {
+    public static function delete_student_descriptors($studentid, ?int $courseid = null): void {
         global $DB;
 
-        $descriptorids = $DB->get_fieldset_select(BLOCK_EXACOMP_DB_DESCRIPTORS, 'id', 'studentid = ?', [$studentid]);
+        if ($courseid === null) {
+            // Whole-user cleanup includes all personal descriptors.
+            $descriptorids = $DB->get_fieldset_select(
+                BLOCK_EXACOMP_DB_DESCRIPTORS, 'id', 'studentid = ?', [$studentid]
+            );
+        } else {
+            // Restrict privacy deletion to descriptors associated with the course.
+            // Descriptors shared through the same topic are deleted globally.
+            $descriptorids = $DB->get_fieldset_sql("
+            SELECT DISTINCT d.id
+            FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "} d
+            JOIN {" . BLOCK_EXACOMP_DB_DESCTOPICS . "} dt ON dt.descrid = d.id
+            JOIN {" . BLOCK_EXACOMP_DB_COURSETOPICS . "} ct ON ct.topicid = dt.topicid
+            WHERE d.studentid = ? AND ct.courseid = ?", [$studentid, $courseid]);
+        }
         if (!$descriptorids) {
             return;
         }

@@ -997,7 +997,7 @@ class provider implements
             $DB->delete_records('block_exacompwsdata', ['userid' => $userid]);
             $DB->delete_records('block_exacompglobalgradings', ['userid' => $userid]);
             $DB->delete_records('block_exacomp_usermap', ['userid' => $userid]);
-            \block_exacomp\competence_grid::delete_student_descriptors($userid);
+            \block_exacomp\competence_grid::delete_student_descriptors($userid, $courseid);
         }
     }
 
@@ -1056,7 +1056,7 @@ class provider implements
         $DB->set_field_select('block_exacompexameval', 'teacher_reviewerid', 0, $select, $params);
 
         foreach ($userlist->get_userids() as $userid) {
-            \block_exacomp\competence_grid::delete_student_descriptors($userid);
+            \block_exacomp\competence_grid::delete_student_descriptors($userid, $courseid);
         }
     }
 
@@ -1093,7 +1093,7 @@ function block_exacomp_get_user_assesment_wordings($userid, $competenceid, $comp
         if (block_exacomp_get_assessment_diffLevel($competencetype)) {
             $evaluation->niveau = block_exacomp_get_assessment_diffLevel_verb($teacher_evaluation->evalniveauid, $courseid);
         } else {
-            $evaluation->niveau = mull;
+            $evaluation->niveau = null;
         }
         if (block_exacomp_additional_grading($competencetype, $courseid)) {
             $result_grade = '';
