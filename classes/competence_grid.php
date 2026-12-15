@@ -158,9 +158,17 @@ class competence_grid {
         list($insql, $params) = $DB->get_in_or_equal($descriptorids);
         $DB->delete_records_select(BLOCK_EXACOMP_DB_DESCTOPICS, "descrid $insql", $params);
         $DB->delete_records_select(BLOCK_EXACOMP_DB_DESCVISIBILITY, "descrid $insql", $params);
-        foreach ([BLOCK_EXACOMP_DB_COMPETENCES, BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY, BLOCK_EXACOMP_DB_COMPETENCE_USER_MM] as $table) {
+        // Personal descriptors can be associated with categories and learning materials through webservices. Remove only the associations.
+        $DB->delete_records_select(BLOCK_EXACOMP_DB_DESCCAT, "descrid $insql", $params);
+        $DB->delete_records_select(BLOCK_EXACOMP_DB_DESCEXAMP, "descrid $insql", $params);
+        // Also remove global grading records created by teacher assessments of personal descriptors in global subjects.
+        foreach ([BLOCK_EXACOMP_DB_COMPETENCES, BLOCK_EXACOMP_DB_COMPETENCE_ACTIVITY, BLOCK_EXACOMP_DB_COMPETENCE_USER_MM, BLOCK_EXACOMP_DB_GLOBALGRADINGS] as $table) {
             $DB->delete_records_select($table, "comptype = " . BLOCK_EXACOMP_TYPE_DESCRIPTOR . " AND compid $insql", $params);
         }
+
+        // Remove Diggr+ submission associations without deleting the portfolio items. Filter by competence type to preserve topics and examples with matching IDs.
+        $DB->delete_records_select(BLOCK_EXACOMP_DB_ITEM_MM, "competence_type = " . BLOCK_EXACOMP_TYPE_DESCRIPTOR . " AND exacomp_record_id $insql", $params);
+
         $DB->delete_records_select(BLOCK_EXACOMP_DB_DESCRIPTORS, "id $insql", $params);
     }
 
