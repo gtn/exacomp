@@ -2829,8 +2829,21 @@ class externallib extends base {
         $descriptors = explode(',', $comps);
 
         $unset_descriptors = array();
+        $personalenabled = get_config('exacomp', 'enable_personal_descriptors');
+
         foreach ($descriptors_exam_mm as $descr_examp) {
             if (!in_array($descr_examp->descrid, $descriptors)) {
+                // Determine whether the omitted descriptor belongs to a student.
+                $ownerid = $DB->get_field(BLOCK_EXACOMP_DB_DESCRIPTORS, 'studentid', [
+                    'id' => $descr_examp->descrid,
+                ]);
+
+                // Preserve existing assessments of personal descriptors when the feature is disabled or the descriptor belongs to another student.
+                // Their absence from the submitted selection is not a negative assessment.
+                if ($ownerid && (!$personalenabled || (int)$ownerid !== (int)$userid)) {
+                    continue;
+                }
+
                 $unset_descriptors[] = $descr_examp->descrid;
             }
         }
