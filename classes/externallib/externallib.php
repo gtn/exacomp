@@ -3438,9 +3438,24 @@ class externallib extends base {
         $DB->update_record(BLOCK_EXACOMP_DB_EXAMPLES, $example);
 
         if (!empty ($comps)) {
-            $DB->delete_records(BLOCK_EXACOMP_DB_DESCEXAMP, array(
-                'exampid' => $exampleid,
-            ));
+            // Preserve personal descriptor associations that the current user cannot modify.
+            $protectedselect = 'studentid > 0';
+            $params = [$exampleid];
+
+            if (get_config('exacomp', 'enable_personal_descriptors')) {
+                // When enabled, users may replace associations to their own personal descriptors, but not those belonging to other students.
+                $protectedselect .= ' AND studentid <> ?';
+                $params[] = $USER->id;
+            }
+
+            // Omitted personal descriptors must not be interpreted as removed associations when they are unavailable to the current user.
+            $DB->delete_records_select(
+                BLOCK_EXACOMP_DB_DESCEXAMP,
+                "exampid = ? AND ( descrid IS NULL OR descrid NOT IN (
+                            SELECT id
+                            FROM {" . BLOCK_EXACOMP_DB_DESCRIPTORS . "}
+                            WHERE $protectedselect
+                        ))", $params);
 
             $descriptors = explode(',', $comps);
             foreach ($descriptors as $descriptor) {
