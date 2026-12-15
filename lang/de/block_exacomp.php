@@ -201,7 +201,7 @@ $string['settings_assessment_SelfEval_verboses'] = 'Werte für verbalisiertes Sc
 $string['settings_assessment_SelfEval_verboses_long_columntitle'] = 'Lang';
 $string['settings_assessment_SelfEval_verboses_short_columntitle'] = 'Kurz';
 $string['settings_assessment_SelfEval_verboses_edit'] = 'Bearbeiten';
-$string['settings_assessment_SelfEval_verboses_validate_error_long'] = 'Langformat: bis zu {$a->maxEntries} Einträge, Trennzeichen Strichpunkt, max {$a->maxLong} Zeichen je Eintrag ({$a->maxShort} zum Kurzformat)';
+$string['settings_assessment_SelfEval_verboses_validate_error_long'] = 'Langformat: bis zu {$a->maxEntries} Einträge, Trennzeichen Strichpunkt, max {$a->maxLong} Zeichen je Entrag ({$a->maxShort} zum Kurzformat)';
 $string['settings_addblock_to_newcourse'] = 'Block zu neuen Kursen automatisch hinzufügen';
 $string['settings_addblock_to_newcourse_description'] = 'Der Block "Exabis Kompetenzraster" wird automatisch jedem neuen Kurs hinzugefügt. Die Position des Block hängt vom Moodle-Theme ab.';
 $string['settings_addblock_to_newcourse_option_no'] = 'Nein';
@@ -994,5 +994,4 @@ $string['delete_grids_missing_from_xmlserverurl_description'] = 'Alle Raster, di
 $string['no_examples_in_this_grid'] = 'In diesem Raster gibt es keine Lernmaterialien';
 $string['source_delete_info'] = 'Zu löschende Daten, die von <strong>"{$a}"</strong> importiert wurden, ';
 $string['manage_assessment_configurations'] = 'Bewertungskonfigurationen verwalten';
-
 $string['exaportupdaterequired'] = 'Diese Integration benötigt Exaport-Version {$a} oder neuer. Bitte installieren oder aktualisieren Sie Exaport und schließen Sie das Moodle-Upgrade ab.';
