@@ -8651,6 +8651,19 @@ class externallib extends base {
         $item = $DB->get_record('block_exaportitem', ['id' => $itemid], '*', MUST_EXIST);
         static::require_can_access_user($item->userid);
 
+        // Validate all descriptor assessments before updating the submission.
+        // A rejected personal descriptor must not leave the submission or previously processed descriptor assessments partially updated.
+        if ($descriptorgradings) {
+            block_exacomp_require_teacher($item->courseid);
+
+            foreach ($descriptorgradings as $descriptorgrading) {
+                competence_grid::require_can_assess_descriptor(
+                    $descriptorgrading['descriptorid'],
+                    $item->userid
+                );
+            }
+        }
+
         // insert into block_exacompitem_mm
         $update = $DB->get_record(BLOCK_EXACOMP_DB_ITEM_MM, array(
             'itemid' => $itemid,
