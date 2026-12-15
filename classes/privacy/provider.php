@@ -952,6 +952,17 @@ class provider implements
             //$DB->delete_records('block_exacompexameval', ['courseid' => $courseid]); // for teachers
             $DB->delete_records_select('block_exacompexampvisibility', 'courseid = ? AND studentid > 0', [$courseid]);
             // the cross subjects are not deleted, they are content of the course and no personal data
+            // Personal descriptors are personal data, even if they have not been assessed.
+            $studentids = $DB->get_fieldset_sql("
+                SELECT DISTINCT d.studentid
+                FROM {block_exacompdescriptors} d
+                JOIN {block_exacompdescrtopic_mm} dt ON dt.descrid = d.id
+                JOIN {block_exacompcoutopi_mm} ct ON ct.topicid = dt.topicid
+                WHERE ct.courseid = ? AND d.studentid > 0", [$courseid]);
+
+            foreach ($studentids as $studentid) {
+                \block_exacomp\competence_grid::delete_student_descriptors($studentid, $courseid);
+            }
         }
         return;
     }
