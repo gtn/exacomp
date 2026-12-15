@@ -581,11 +581,22 @@ class provider implements
             $studentDescriptorsData = array();
             foreach (\block_exacomp\competence_grid::get_student_descriptors($courseid, $user->id) as $descriptor) {
                 $studentEval = block_exacomp_get_comp_eval($courseid, BLOCK_EXACOMP_ROLE_STUDENT, $user->id, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor->id);
+                $teacherEval = block_exacomp_get_comp_eval($courseid, BLOCK_EXACOMP_ROLE_TEACHER, $user->id, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $descriptor->id);
+
+                // Use the existing privacy export formatting for teacher assessments.
+                // Only call the formatter when a teacher assessment exists.
+                $assessment = $teacherEval ? block_exacomp_get_user_assesment_wordings($user->id, $descriptor->id, BLOCK_EXACOMP_TYPE_DESCRIPTOR, $courseid) : null;
+
+                // Preserve valid assessment values of zero when removing empty fields.
                 $studentDescriptorsData[] = array_filter([
                     'title' => $descriptor->title,
                     'topic' => \block_exacomp\topic::get($descriptor->topicid)->title,
+                    'assessment_grade' => $assessment->grade ?? null,
+                    'assessment_niveau' => $assessment->niveau ?? null,
                     'assessment_selfgrade' => $studentEval ? $studentEval->get_value_title() : '',
-                ]);
+                ], static function ($value) {
+                    return $value !== null && $value !== '';
+                });
             }
 
             if ($studentDescriptorsData) {
