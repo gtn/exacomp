@@ -6,12 +6,9 @@ By seamlessly integrating competency-based assessments and adaptive learning pat
 
 # INSTALLATION
 
-This block is for Moodle 4.2 and newer versions
-
-1) Download the plugin from Moodle Plug-ins Repository. Please follow the instructions available in the Moodle Plug-ins Repository.
+1) Download the plugin from the Moodle Plug-ins Repository. Please follow the instructions available in the Moodle Plug-ins Repository.
 OR
-2) Download directly from GitHub:
-https://github.com/gtn/exacomp master Branch.
+2) Download it directly from GitHub and rename the extracted folder to “exacomp”.
 
 Save the zip file somewhere onto your local computer and extract all the files
 Transfer the folder “exacomp” to the blocks-directory of Moodle
